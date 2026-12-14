@@ -206,16 +206,15 @@ function nextChoiceHtml() {
 test('Next.js Choice counts games from page data and badges rendered thumbnails', async t => {
   const state = await content({ html: nextChoiceHtml(), url: 'https://www.humblebundle.com/membership', badges: true });
   t.after(state.close);
-  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 3 games in this month's Choice/);
+  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 2 games in this month's Choice/);
   assert.ok(state.document.querySelector('#main > .hbo-badge'));
   assert.ok(state.document.querySelector('#thumb > .hbo-badge'));
   assert.equal(state.document.querySelectorAll('.hbo-badge').length, 2);
   state.document.querySelector('#thumb img').setAttribute('src', '/_next/image?url=' +
     encodeURIComponent('https://hb-prd.imgix.net/product-media/hidden.jpg'));
-  state.document.querySelector('#other').append(state.document.createElement('span'));
   await state.settle();
   assert.equal(state.document.querySelector('#thumb > .hbo-badge'), null);
-  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 3 games/);
+  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 2 games/);
 });
 
 test('Next.js member Choice cards are badged and counted above the grid', async t => {
@@ -231,10 +230,10 @@ test('Next.js member Choice cards are badged and counted above the grid', async 
   assert.equal(state.document.querySelector('.hbo-badge').parentElement.dataset.testid, 'product-thumbnail');
   assert.equal(state.document.getElementById('grid').previousElementSibling.id, 'hbo-counter-row');
 
-  // Opening the details dialog adds the carousel; grid badges and the count must stay.
+  // The dialog adds delivery data. Keep the grid badge and exclude the Blizzard offer.
   state.document.body.insertAdjacentHTML('beforeend', nextChoiceHtml());
   await state.settle();
-  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 2 games/);
+  assert.match(state.document.getElementById('hbo-counter').textContent, /all 1 game/);
   assert.ok(state.document.querySelector('#grid .hbo-badge'));
   assert.ok(state.document.querySelector('#main > .hbo-badge'));
   assert.equal(state.document.querySelectorAll('.hbo-badge').length, 3);

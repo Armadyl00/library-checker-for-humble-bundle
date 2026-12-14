@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.6.0
+
+- Restore Choice badges and totals when navigating from Games without a reload. If the lineup is missing, the extension requests the public Choice page without cookies or a referrer.
+- Exclude offers marked for other launchers from Steam totals. Match member cards inside list wrappers and refresh reused carousel images and changed months.
+- Match titles containing the trademark symbol more reliably.
+- Prevent Steam library requests from following redirects or using the browser HTTP cache.
+
 ## v3.5.2
 
 - Rename the extension to Steam Library Checker for Humble Bundle in the store package, settings page, popup and toolbar tooltip.
