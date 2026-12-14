@@ -48,7 +48,13 @@ async function refreshFromKey(apiKey, steamId) {
 
   let data;
   try {
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await fetch(url, {
+      signal: controller.signal,
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer'
+    });
     if (!res.ok) return { error: 'fetch_failed', message: `Steam API returned HTTP ${res.status}. Check your API key and try again.` };
     data = await res.json();
   } catch (err) {

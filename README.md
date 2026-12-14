@@ -1,10 +1,10 @@
-# Humble Bundle Owned Overlay
+# Steam Library Checker for Humble Bundle
 
 A browser extension that shows which games in a Humble Bundle or Humble Choice month you already own on Steam. Owned games get a green **Owned** badge, and a counter near the top shows "X / Y games owned".
 
 Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/humble-bundle-owned-overl/bkbliccgapgfedaploklillhkmlailik). Problems or requests: [open an issue](https://github.com/Armadyl00/library-checker-for-humble-bundle/issues).
 
-> **Status, November 2026:** Humble has redesigned its site. The store version (v3.4.7) only works on the old layout. v3.5.0 on the `canary` branch supports the new one, but I'm holding off on releasing it in case Humble rolls the redesign back.
+> **Status, November 2026:** Current GitHub releases support Humble's redesigned site. The pre-redesign version is preserved on [`backup/main-before-redesign-2026-11-12`](https://github.com/Armadyl00/library-checker-for-humble-bundle/tree/backup/main-before-redesign-2026-11-12), and the [v3.4.7 downloads](https://github.com/Armadyl00/library-checker-for-humble-bundle/releases/tag/v3.4.7) remain available as a fallback.
 
 > **Disclaimer:** This extension was built collaboratively with [Claude](https://claude.com) for personal use and learning. I am not a software engineer. The code is published as-is, so review it yourself before installing.
 
@@ -31,7 +31,7 @@ The library doesn't update on its own. After buying games, open the options, pas
 
 Games are matched by title against your cached Steam library, so a match doesn't guarantee you own that exact edition, remaster or its DLC.
 
-- Book and software bundles, playtests and non-Steam Choice items are ignored.
+- Book and software bundles and playtests are ignored. Choice excludes games marked for other launchers unless Steam is also listed. If delivery details are unavailable, member cards are compared by title.
 - Free games aren't in the list Steam returns, so they never show as owned.
 - Names that are entirely non-Latin characters are skipped.
 - On ordinary bundle pages the extension doesn't check which platform each item is delivered on.
@@ -40,7 +40,7 @@ Games are matched by title against your cached Steam library, so a match doesn't
 
 - The API key is never saved. It's sent to Steam over HTTPS for the fetch and the box is cleared afterwards. Keep it in a password manager. If you want to rotate it, revoke it at https://steamcommunity.com/dev/apikey and generate a new one.
 - Stored in the browser's local storage: your SteamID64, the game records Steam returned (app IDs, names, image references and playtime fields) and the time of the last fetch.
-- The only network request the extension makes is that manual fetch from Steam. Humble pages are compared locally and nothing about them is sent anywhere.
+- If Choice opens without game data, the extension can request Humble’s public Choice page once per visit. This request omits cookies and the referrer. Your Steam library stays in the browser.
 - No analytics and no remote code. Host permissions are `humblebundle.com` and `api.steampowered.com` only.
 
 See [PRIVACY.md](PRIVACY.md) for the full policy.

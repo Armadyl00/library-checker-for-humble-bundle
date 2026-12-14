@@ -268,7 +268,7 @@
 
   function findChoiceTiles() {
     const nextTiles = findNextChoiceTiles();
-    if (nextTiles.length > 0) return nextTiles;
+    if (nextTiles) return nextTiles;
 
     const results = [];
     const seen = new Set();
@@ -359,60 +359,102 @@
   // carousel image is matched to its product by thumbnail URL.
 
   let nextChoiceProducts = null;
+  let choiceRequest = null;
+
+  // Client-side navigation can render the carousel without the initial Next.js
+  // stream. Retrieve only the public lineup, at most once per visit.
+  async function requestChoiceProducts() {
+    if (choiceRequest || !/^\/membership(?:\/home)?\/?$/.test(location.pathname)) return;
+    const controller = new AbortController();
+    choiceRequest = controller;
+    const url = location.href;
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch('https://www.humblebundle.com/membership', {
+        credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: controller.signal
+      });
+      if (!response.ok) return;
+      // Read only the serialized chunks. Never render or execute fetched HTML.
+      const html = await response.text();
+      if (controller.signal.aborted || location.href !== url || nextChoiceProducts) return;
+      const scripts = html.matchAll(/<script\b[^>]*>([^<]*?__next_f\.push\(\[1,[\s\S]*?)<\/script>/gi);
+      const products = readNextChoiceProducts(Array.from(scripts, match => match[1]));
+      if (products.length) {
+        nextChoiceProducts = products;
+        tagPage();
+      }
+    } catch {
+      if (!controller.signal.aborted) console.warn('[Humble Owned Overlay] Could not load the Choice lineup.');
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
 
   function findNextChoiceTiles() {
-    const products = readNextChoiceProducts().filter(product => isNextChoiceGameTitle(product.title));
-    const memberTiles = findNextMemberChoiceTiles();
-
-    // On the member page the carousel only appears inside the details dialog.
     const carousel = document.querySelector('section[aria-label="Media carousel"]');
-    if (!carousel || products.length === 0) return memberTiles;
+    const grid = findMemberGrid();
+    if (!carousel && !grid) return null;
 
-    // Humble only renders a few thumbnails at a time, so every product is
-    // counted from the data and only the rendered images receive badges.
-    const results = memberTiles.length > 0
-      ? memberTiles
-      : products.map(product => ({ titleEl: null, cardEl: null, titleText: product.title }));
+    const products = nextChoiceProducts || readNextChoiceProducts(
+      Array.from(document.querySelectorAll('script:not([src])'), script => script.textContent || '')
+    );
+    if (products.length) nextChoiceProducts = products;
+    else if (typeof fetch === 'function') requestChoiceProducts();
 
-    carousel.querySelectorAll('img').forEach(img => {
-      const src = decodeImageSource(img.getAttribute('src') || '');
-      const product = products.find(item => src.includes(item.thumbnailPath));
-      const cardEl = img.closest('button, figure');
-      if (!product || !cardEl) return;
-
-      results.push({ titleEl: img, cardEl, titleText: product.title });
-    });
-
-    return results;
-  }
-
-  // The signed-in member page lists every item as a titled card.
-  const NEXT_MEMBER_CARD_SELECTOR = 'button[aria-label^="View details for "] [data-testid="product-card"]';
-
-  // Only the first grid holds this month's games; later groups are extras.
-  function findNextMemberCards() {
-    const cards = Array.from(document.querySelectorAll(NEXT_MEMBER_CARD_SELECTOR));
-    const grid = cards[0]?.closest('button').parentElement;
-    return cards.filter(card => card.closest('button').parentElement === grid);
-  }
-
-  function findNextMemberChoiceTiles() {
+    const games = products.filter(product => isNextChoiceGameTitle(product.title) && product.steam);
     const results = [];
+    if (grid) {
+      grid.querySelectorAll(NEXT_MEMBER_CARD_SELECTOR).forEach(card => {
+        const label = card.closest('button')?.getAttribute('aria-label') || '';
+        const titleText = /^View details for (.+)$/i.exec(label)?.[1].trim() ||
+          card.querySelector('[data-testid="product-title"]')?.textContent.trim() || findChoiceCardTitle(card);
+        if (!isNextChoiceGameTitle(titleText)) return;
+        const product = products.find(item => item.title === titleText);
+        if (product && !product.steam) return;
+        const cardEl = card.querySelector('[data-testid="product-thumbnail"]') || card;
+        results.push({ titleEl: card, cardEl, titleText });
+      });
+    }
 
-    findNextMemberCards().forEach(card => {
-      const label = card.closest('button').getAttribute('aria-label');
-      const titleText = label.slice('View details for '.length).trim();
-      if (!isNextChoiceGameTitle(titleText)) return;
-
-      const cardEl = card.querySelector('[data-testid="product-thumbnail"]') || card;
-      results.push({ titleEl: card, cardEl, titleText });
-    });
-
+    if (!carousel) return results;
+    const images = Array.from(carousel.querySelectorAll('img'), img => ({
+      img, src: decodeImageSource(img.getAttribute('src') || '')
+    }));
+    // Avoid displaying a different month's totals on a mismatched carousel.
+    if (!images.some(({ src }) => products.some(item => src.includes(item.thumbnailPath)))) return results;
+    if (!grid) {
+      for (const product of games) results.push({ cardEl: null, titleText: product.title });
+    }
+    const titles = new Set(results.map(tile => tile.titleText));
+    for (const { img, src } of images) {
+      const product = games.find(item => src.includes(item.thumbnailPath));
+      const cardEl = img.closest('button, figure');
+      if (cardEl && product && titles.has(product.title)) {
+        results.push({ titleEl: img, cardEl, titleText: product.title });
+      }
+    }
     return results;
   }
 
-  // Games on other launchers still count toward the total; they just cannot
-  // be confirmed as owned. Playtests and the monthly IGN Plus offer are not games.
+  const NEXT_MEMBER_CARD_SELECTOR = '[data-testid="product-card"]';
+
+  // Keep the monthly grid separate from extras, even with wrappers per card.
+  function findMemberGrid() {
+    const first = document.querySelector('button[aria-label^="View details for "] ' + NEXT_MEMBER_CARD_SELECTOR)
+      || (location.pathname.startsWith('/membership/home') && document.querySelector(NEXT_MEMBER_CARD_SELECTOR));
+    if (!first) return null;
+    const item = first.closest('button') || first;
+    const parent = item.parentElement;
+    if (!parent) return null;
+    if (parent.querySelectorAll(NEXT_MEMBER_CARD_SELECTOR).length > 1) return parent;
+    const list = parent.closest('ul, ol, [role="list"], [role="grid"], .grid');
+    if (list) return list;
+    if (parent.parentElement !== document.body && parent.parentElement?.querySelectorAll(NEXT_MEMBER_CARD_SELECTOR).length > 1) {
+      return parent.parentElement;
+    }
+    return parent === document.body ? null : parent;
+  }
+
   function isNextChoiceGameTitle(title) {
     return isLikelyGameTitle(title) && !/\b(subscription|ign plus)\b/i.test(title);
   }
@@ -425,12 +467,9 @@
     }
   }
 
-  function readNextChoiceProducts() {
-    if (nextChoiceProducts) return nextChoiceProducts;
-
+  function readNextChoiceProducts(scripts) {
     let stream = '';
-    document.querySelectorAll('script:not([src])').forEach(script => {
-      const text = script.textContent || '';
+    scripts.forEach(text => {
       if (!text.includes('__next_f.push([1,')) return;
 
       try {
@@ -451,11 +490,12 @@
         const thumbnailPath = getUrlPath(item?.thumbnail);
         if (typeof item?.title !== 'string' || !item.title.trim() || !thumbnailPath) continue;
 
-        products.push({ title: item.title.trim(), thumbnailPath });
+        const methods = item.deliveryMethods;
+        const steam = !Array.isArray(methods) || !methods.length || methods.includes('steam');
+        products.push({ title: item.title.trim(), thumbnailPath, steam });
       }
     }
 
-    if (products.length > 0) nextChoiceProducts = products;
     return products;
   }
 
@@ -498,8 +538,8 @@
     try {
       const value = el.dataset?.[datasetKey];
       return value ? JSON.parse(value) : null;
-    } catch (err) {
-      console.warn('[Humble Owned Overlay] Could not parse Choice data', err);
+    } catch {
+      console.warn('[Humble Owned Overlay] Could not parse Choice data');
       return null;
     }
   }
@@ -582,7 +622,7 @@
   }
 
   function findChoiceCounterPlacement() {
-    const memberGrid = findNextMemberCards()[0]?.closest('button').parentElement;
+    const memberGrid = findMemberGrid();
     if (memberGrid) {
       return { element: memberGrid, position: 'beforebegin', kind: 'public-choice-games' };
     }
@@ -720,7 +760,9 @@
     });
 
     observedBody = document.body;
-    mutationObserver.observe(observedBody, { childList: true, subtree: true, characterData: true });
+    const options = { childList: true, subtree: true, characterData: true };
+    if (isChoicePage()) options.attributeFilter = ['src', 'aria-label'];
+    mutationObserver.observe(observedBody, options);
   }
 
   function scheduleTagging() {
@@ -748,6 +790,9 @@
 
   function checkNavigation() {
     if (location.href !== lastUrl || (observedBody && observedBody !== document.body)) {
+      choiceRequest?.abort();
+      choiceRequest = null;
+      nextChoiceProducts = null;
       lastUrl = location.href;
       reloadLibrary();
     }

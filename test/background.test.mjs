@@ -32,6 +32,11 @@ for (const firefox of [false, true]) {
     assert.equal(state.storage.ownedGamesCache.fetchedAt, response.fetchedAt);
     assert.equal(JSON.stringify(state.storage).includes(refresh.apiKey), false);
     assert.equal(JSON.stringify(state.writes).includes(refresh.apiKey), false);
+    const { options } = state.fetches[0];
+    assert.equal(options.cache, 'no-store');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.referrerPolicy, 'no-referrer');
     assert.equal(new URL(state.fetches[0].url).searchParams.get('key'), refresh.apiKey);
     assert.equal(state.timers.size, 0);
   });
