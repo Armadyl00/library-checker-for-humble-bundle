@@ -342,3 +342,20 @@ test('Next.js waits for a quiet interval without extending the maximum deadline'
   assert.ok(s.document.querySelector('#hbo-counter'));
   assert.equal(s.timers.size, 0);
 });
+
+test('bundle badges clear the review pill only while a rating is present', async t => {
+  const s = await content({ html: nextBundle(nextCard('Game')) });
+  t.after(s.close);
+  const style = s.document.createElement('style');
+  style.textContent = source('content.css');
+  s.document.head.append(style);
+  const badge = s.document.querySelector('.hbo-badge');
+  const thumbnail = badge.parentElement;
+  assert.equal(s.window.getComputedStyle(badge).top, '6px');
+  thumbnail.insertAdjacentHTML('afterend',
+    '<div class="absolute"><div><div><svg></svg><span>87%</span></div></div></div>');
+  assert.equal(s.window.getComputedStyle(badge).bottom, '6px');
+  assert.equal(s.window.getComputedStyle(badge).top, 'auto');
+  thumbnail.nextElementSibling.remove();
+  assert.equal(s.window.getComputedStyle(badge).top, '6px');
+});

@@ -2,6 +2,7 @@
 
 ## v3.6.0
 
+- Move the Owned badge to the bottom left when Humble shows a review score on a bundle thumbnail.
 - Keep editions and remasters separate, recognise curly apostrophes and match Choice delivery details despite punctuation differences.
 - Refresh reused cards promptly, keep monthly games separate from extras and fix singular ownership counts.
 - Reuse the Choice heading while it remains valid and wait for the page to settle before rendering the overlay.
