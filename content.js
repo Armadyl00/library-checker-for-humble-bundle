@@ -3,7 +3,7 @@
 
   let ownedSet = null;
   let mutationObserver = null;
-  let debounceTimer = null;
+  let tagTimer = null;
   let lastUrl = location.href;
   let initVersion = 0;
   let observedBody = null;
@@ -62,19 +62,34 @@
     startMutationObserver();
   }
 
-  // React reports a hydration error if it finds overlay nodes it did not
-  // render, so give the Next.js layout a moment after a full page load before
-  // tagging. Client-side navigation happens later and is not delayed.
-  const HYDRATION_GRACE_MS = 1000;
-
+  // Avoid inserting nodes while React is attaching to server-rendered markup.
+  // Wait for a quiet DOM after load, bounded by the original one-second grace.
   async function waitForNextHydration() {
     if (document.readyState !== 'complete') {
       await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
     }
 
-    const loadEnd = performance.getEntriesByType?.('navigation')[0]?.loadEventEnd || performance.now();
-    const remaining = loadEnd + HYDRATION_GRACE_MS - performance.now();
-    if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+    const now = performance.now();
+    const loadEnd = performance.getEntriesByType?.('navigation')[0]?.loadEventEnd || now;
+    const remaining = 1000 - (now - loadEnd);
+    if (remaining <= 0) return;
+    await new Promise(resolve => {
+      let quiet;
+      const observer = new MutationObserver(schedule);
+      const deadline = setTimeout(finish, remaining);
+      function finish() {
+        observer.disconnect();
+        clearTimeout(quiet);
+        clearTimeout(deadline);
+        resolve();
+      }
+      function schedule() {
+        clearTimeout(quiet);
+        quiet = setTimeout(finish, 200);
+      }
+      observer.observe(document, { childList: true, subtree: true });
+      schedule();
+    });
   }
 
   // -- DOM tagging -----------------------------------------------------------
@@ -360,6 +375,8 @@
 
   let nextChoiceProducts = null;
   let choiceRequest = null;
+  let waitingForLineup = false;
+  let cachedIntro = null;
 
   // Client-side navigation can render the carousel without the initial Next.js
   // stream. Retrieve only the public lineup, at most once per visit.
@@ -367,6 +384,7 @@
     if (choiceRequest || !/^\/membership(?:\/home)?\/?$/.test(location.pathname)) return;
     const controller = new AbortController();
     choiceRequest = controller;
+    waitingForLineup = true;
     const url = location.href;
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
@@ -379,14 +397,16 @@
       if (controller.signal.aborted || location.href !== url || nextChoiceProducts) return;
       const scripts = html.matchAll(/<script\b[^>]*>([^<]*?__next_f\.push\(\[1,[\s\S]*?)<\/script>/gi);
       const products = readNextChoiceProducts(Array.from(scripts, match => match[1]));
-      if (products.length) {
-        nextChoiceProducts = products;
-        tagPage();
-      }
+      if (products.length) nextChoiceProducts = products;
     } catch {
       if (!controller.signal.aborted) console.warn('[Humble Owned Overlay] Could not load the Choice lineup.');
     } finally {
       clearTimeout(timeout);
+      if (choiceRequest === controller) {
+        waitingForLineup = false;
+        // On failure the member grid falls back to its visible titles.
+        if (location.href === url) tagPage();
+      }
     }
   }
 
@@ -400,6 +420,8 @@
     );
     if (products.length) nextChoiceProducts = products;
     else if (typeof fetch === 'function') requestChoiceProducts();
+    // Avoid briefly marking other launchers as owned before delivery data arrives.
+    if (!products.length && waitingForLineup) return [];
 
     const games = products.filter(product => isNextChoiceGameTitle(product.title) && product.steam);
     const results = [];
@@ -409,10 +431,12 @@
         const titleText = /^View details for (.+)$/i.exec(label)?.[1].trim() ||
           card.querySelector('[data-testid="product-title"]')?.textContent.trim() || findChoiceCardTitle(card);
         if (!isNextChoiceGameTitle(titleText)) return;
-        const product = products.find(item => item.title === titleText);
+        const key = normalizeTitle(titleText);
+        const product = products.find(item => item.title === titleText) ||
+          (key && products.find(item => item.key === key));
         if (product && !product.steam) return;
         const cardEl = card.querySelector('[data-testid="product-thumbnail"]') || card;
-        results.push({ titleEl: card, cardEl, titleText });
+        results.push({ titleEl: card, cardEl, titleText: product?.title || titleText });
       });
     }
 
@@ -449,9 +473,8 @@
     if (parent.querySelectorAll(NEXT_MEMBER_CARD_SELECTOR).length > 1) return parent;
     const list = parent.closest('ul, ol, [role="list"], [role="grid"], .grid');
     if (list) return list;
-    if (parent.parentElement !== document.body && parent.parentElement?.querySelectorAll(NEXT_MEMBER_CARD_SELECTOR).length > 1) {
-      return parent.parentElement;
-    }
+    // A lone monthly card can sit beside a separate extras group. Only
+    // cross a wrapper when the markup explicitly identifies a grid or list.
     return parent === document.body ? null : parent;
   }
 
@@ -492,7 +515,8 @@
 
         const methods = item.deliveryMethods;
         const steam = !Array.isArray(methods) || !methods.length || methods.includes('steam');
-        products.push({ title: item.title.trim(), thumbnailPath, steam });
+        const title = item.title.trim();
+        products.push({ title, key: normalizeTitle(title), thumbnailPath, steam });
       }
     }
 
@@ -627,6 +651,10 @@
       return { element: memberGrid, position: 'beforebegin', kind: 'public-choice-games' };
     }
 
+    if (cachedIntro?.isConnected && /^this month's games\b/i.test(normalizeElementText(cachedIntro))) {
+      return { element: cachedIntro, position: 'afterend', kind: 'public-choice-games' };
+    }
+    cachedIntro = null;
     const monthHeader = findShortTextElement(/^[a-z]+\s+\d{4}\s+games$/i);
     const monthSection = monthHeader ? findChoiceMonthSection(monthHeader) : null;
     if (monthSection) {
@@ -635,6 +663,7 @@
 
     const publicChoiceIntro = findPublicChoiceGamesIntro();
     if (publicChoiceIntro) {
+      cachedIntro = publicChoiceIntro;
       return { element: publicChoiceIntro, position: 'afterend', kind: 'public-choice-games' };
     }
 
@@ -745,7 +774,7 @@
     const context = pageKind === 'choice' ? "this month's Choice" : 'this bundle';
 
     if (ownedCount === 0) return `You own 0 / ${total} ${noun} in ${context}`;
-    if (ownedCount === total) return `You own all ${total} ${noun} in ${context}`;
+    if (ownedCount === total && total > 1) return `You own all ${total} ${noun} in ${context}`;
     return `You own ${ownedCount} / ${total} ${noun} in ${context}`;
   }
 
@@ -755,20 +784,42 @@
     if (mutationObserver) mutationObserver.disconnect();
 
     mutationObserver = new MutationObserver(records => {
-      if (records.every(isOverlayMutation)) return;
+      if (!records.some(affectsOverlay)) return;
       scheduleTagging();
     });
 
     observedBody = document.body;
     const options = { childList: true, subtree: true, characterData: true };
-    if (isChoicePage()) options.attributeFilter = ['src', 'aria-label'];
+    options.attributeFilter = isChoicePage() ? ['src', 'aria-label', 'alt'] : ['alt', 'data-bundle-type'];
     mutationObserver.observe(observedBody, options);
   }
 
   function scheduleTagging() {
     if (!ownedSet || !getPageKind()) return;
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(tagPage, 300);
+    // Keep the first deadline so a busy page cannot postpone corrections.
+    if (tagTimer !== null) return;
+    tagTimer = setTimeout(() => {
+      tagTimer = null;
+      tagPage();
+    }, 50);
+  }
+
+  const CARD_SCOPE = '[data-testid="bundle-item-card"], [data-testid="product-card"], section[aria-label="Media carousel"]';
+
+  function affectsOverlay(record) {
+    if (isOverlayMutation(record)) return false;
+    const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
+    if (!target) return true;
+    if (record.type === 'attributes') {
+      return !!target.closest(CARD_SCOPE + ', button, .js-discover-game-slide') ||
+        target.matches('section, img[alt]') || record.attributeName === 'alt';
+    }
+    // Keep structural changes and legacy layouts discoverable. Ignore text
+    // ticks outside the active cards on the redesigned pages.
+    if (record.type === 'childList' &&
+        [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1)) return true;
+    if (!document.querySelector(CARD_SCOPE)) return true;
+    return !!target.closest(CARD_SCOPE + ', button, script, h1, h2, h3, h4') || !!cachedIntro?.contains(target);
   }
 
   function isOverlayMutation(record) {
@@ -781,7 +832,9 @@
 
   function reloadLibrary() {
     ownedSet = null;
-    clearTimeout(debounceTimer);
+    clearTimeout(tagTimer);
+    tagTimer = null;
+    cachedIntro = null;
     mutationObserver?.disconnect();
     observedBody = null;
     cleanupOverlay();
@@ -792,6 +845,7 @@
     if (location.href !== lastUrl || (observedBody && observedBody !== document.body)) {
       choiceRequest?.abort();
       choiceRequest = null;
+      waitingForLineup = false;
       nextChoiceProducts = null;
       lastUrl = location.href;
       reloadLibrary();

@@ -97,3 +97,51 @@ test('leaving Choice cancels the pending request and ignores its response', asyn
   await s.settle();
   assert.equal(s.document.querySelector('#hbo-counter'), null);
 });
+
+const member = title => `<button aria-label="View details for ${title}">
+  <div data-testid="product-card"><div data-testid="product-thumbnail"><img></div></div></button>`;
+
+test('member delivery checks tolerate punctuation and title changes on the same button', async t => {
+  const s = await content({ url: url + '/home', html: '<section>' + member('Neva') +
+    member('DOOM: The Dark Ages') + '</section>' + data, owned: ['neva', 'doom the dark ages'] });
+  t.after(s.close);
+  assert.equal(s.document.querySelectorAll('.hbo-badge').length, 1);
+  assert.match(s.document.querySelector('#hbo-counter').textContent, /1 \/ 1 game/);
+  s.document.querySelector('button').ariaLabel = 'View details for Echo Point Nova';
+  await s.settle();
+  assert.equal(s.document.querySelector('.hbo-badge'), null);
+});
+
+test('a single monthly game stays separate from a sibling group of extras', async t => {
+  const s = await content({ url: url + '/home', html: `<main><div>${member('Neva')}</div>
+    <div>${member('Extra')}</div></main>`, owned: ['neva', 'extra'] });
+  t.after(s.close);
+  assert.equal(s.document.querySelectorAll('.hbo-badge').length, 1);
+  assert.match(s.document.querySelector('#hbo-counter').textContent, /1 \/ 1 game/);
+});
+
+test('a replaced Choice heading invalidates the cached counter position', async t => {
+  const s = await content({ url, html, owned: ['neva'] });
+  t.after(s.close);
+  s.document.querySelector('h2').remove();
+  s.document.body.insertAdjacentHTML('beforeend', "<h2>This Month's Games</h2>");
+  await s.settle();
+  assert.equal(s.document.querySelector('h2').nextElementSibling?.id, 'hbo-counter-row');
+  assert.equal(s.document.querySelectorAll('#hbo-counter').length, 1);
+});
+
+test('member badges wait for pending launcher data before matching by title', async t => {
+  let finish;
+  const s = await content({ url: 'https://www.humblebundle.com/games', html: '<main></main>',
+    owned: ['neva', 'doom the dark ages'] });
+  t.after(s.close);
+  s.window.fetch = () => new Promise(resolve => { finish = resolve; });
+  s.window.history.pushState({}, '', url + '/home');
+  s.document.body.innerHTML = '<section>' + member('DOOM: The Dark Ages') + member('Neva') + '</section>';
+  await flush();
+  assert.equal(s.document.querySelector('.hbo-badge'), null);
+  finish(new Response(html));
+  await s.settle();
+  assert.equal(s.document.querySelectorAll('.hbo-badge').length, 1);
+  assert.ok(s.document.querySelector('button:last-child .hbo-badge'));
+});

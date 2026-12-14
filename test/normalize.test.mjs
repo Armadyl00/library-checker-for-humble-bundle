@@ -12,8 +12,11 @@ test('normalizes trademarks, punctuation, accents, and whitespace', () => {
   assert.equal(normalizeTitle("Sid Meier's Civilization® VI"), 'sid meiers civilization vi');
 });
 
-test('removes common edition suffixes', () => {
-  assert.equal(normalizeTitle('Batman: Arkham City - GOTY'), 'batman arkham city');
-  assert.equal(normalizeTitle('Dishonored Definitive Edition'), 'dishonored');
-  assert.equal(normalizeTitle("Death Stranding Director's Cut"), 'death stranding');
+test('preserves edition and remaster distinctions while matching equivalent spellings', () => {
+  for (const suffix of ['Remastered', 'Complete Edition', 'Definitive Edition', 'Deluxe Edition', 'GOTY']) {
+    assert.notEqual(normalizeTitle('Game ' + suffix), normalizeTitle('Game'));
+  }
+  assert.equal(normalizeTitle('Game - GOTY'), normalizeTitle('Game: Game of the Year Edition'));
+  assert.equal(normalizeTitle("Death Stranding Director's Cut"), normalizeTitle('Death Stranding Director’s Cut'));
+  assert.notEqual(normalizeTitle('Death Stranding Director’s Cut'), normalizeTitle('Death Stranding'));
 });

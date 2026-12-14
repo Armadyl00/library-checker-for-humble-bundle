@@ -29,7 +29,7 @@ The library doesn't update on its own. After buying games, open the options, pas
 
 ## What it does and doesn't match
 
-Games are matched by title against your cached Steam library, so a match doesn't guarantee you own that exact edition, remaster or its DLC.
+The extension compares titles with your cached Steam library. It keeps edition and remaster names separate, so a differently labelled edition may go unmarked. A title match cannot confirm which DLC you own.
 
 - Book and software bundles and playtests are ignored. Choice excludes games marked for other launchers unless Steam is also listed. If delivery details are unavailable, member cards are compared by title.
 - Free games aren't in the list Steam returns, so they never show as owned.

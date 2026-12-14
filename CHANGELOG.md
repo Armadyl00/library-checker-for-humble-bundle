@@ -2,6 +2,9 @@
 
 ## v3.6.0
 
+- Keep editions and remasters separate, recognise curly apostrophes and match Choice delivery details despite punctuation differences.
+- Refresh reused cards promptly, keep monthly games separate from extras and fix singular ownership counts.
+- Reuse the Choice heading while it remains valid and wait for the page to settle before rendering the overlay.
 - Restore Choice badges and totals when navigating from Games without a reload. If the lineup is missing, the extension requests the public Choice page without cookies or a referrer.
 - Exclude offers marked for other launchers from Steam totals. Match member cards inside list wrappers and refresh reused carousel images and changed months.
 - Match titles containing the trademark symbol more reliably.

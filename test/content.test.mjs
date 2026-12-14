@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bundle, card, content, flush, nextBundle, nextCard } from './helpers.mjs';
+import { bundle, card, content, flush, nextBundle, nextCard, page, source } from './helpers.mjs';
 
 test('bundle badges and counts exclude cross-promotions and review headings', async t => {
   const state = await content({ html: bundle(card('Game', 'owned') + card('Another Game') + '<h4>94% Positive on Steam</h4>') +
@@ -60,7 +60,7 @@ test('an empty desktop bundle view falls back to the populated mobile view', asy
     `<section class="js-mobile-tiers-view">${card('Game')}</section>` });
   t.after(state.close);
   assert.equal(state.document.querySelectorAll('.hbo-badge').length, 1);
-  assert.match(state.document.getElementById('hbo-counter').textContent, /all 1 game/);
+  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 1 game/);
   state.window.dispatchEvent(new state.window.Event('resize'));
   await state.settle();
   assert.equal(state.document.querySelectorAll('.hbo-badge').length, 1);
@@ -96,7 +96,7 @@ test('Next.js bundle layout ignores legacy heading guesses and follows card chan
   await state.settle();
   assert.equal(state.document.querySelectorAll('.hbo-badge').length, 1);
   assert.equal(state.document.querySelectorAll('#hbo-counter').length, 1);
-  assert.match(state.document.getElementById('hbo-counter').textContent, /all 1 game/);
+  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 1 game/);
 });
 
 test('Next.js bundle cards fall back to the title text when the image has no alt', async t => {
@@ -182,7 +182,7 @@ function choiceHtml() {
 test('public Choice keeps its centered counter and counts Steam games only', async t => {
   const state = await content({ html: choiceHtml(), url: 'https://www.humblebundle.com/membership', badges: true });
   t.after(state.close);
-  assert.match(state.document.getElementById('hbo-counter').textContent, /all 1 game/);
+  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 1 game/);
   assert.ok(state.document.getElementById('hbo-counter-row').classList.contains('hbo-public-choice-counter-row'));
   assert.equal(state.document.querySelectorAll('.hbo-badge').length, 1);
   state.document.querySelector('p').textContent += ' Updated.';
@@ -233,7 +233,7 @@ test('Next.js member Choice cards are badged and counted above the grid', async 
   // The dialog adds delivery data. Keep the grid badge and exclude the Blizzard offer.
   state.document.body.insertAdjacentHTML('beforeend', nextChoiceHtml());
   await state.settle();
-  assert.match(state.document.getElementById('hbo-counter').textContent, /all 1 game/);
+  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 1 game/);
   assert.ok(state.document.querySelector('#grid .hbo-badge'));
   assert.ok(state.document.querySelector('#main > .hbo-badge'));
   assert.equal(state.document.querySelectorAll('.hbo-badge').length, 3);
@@ -247,7 +247,7 @@ test('Choice carousel clones keep their badges and do not inflate the count', as
   state.document.body.append(clone);
   await state.settle();
   assert.equal(state.document.querySelectorAll('.hbo-badge').length, 2);
-  assert.match(state.document.getElementById('hbo-counter').textContent, /all 1 game/);
+  assert.match(state.document.getElementById('hbo-counter').textContent, /1 \/ 1 game/);
   state.owned = [];
   state.storageChanged({ ownedGamesCache: {newValue:{}} }, 'local');
   await state.settle();
@@ -282,4 +282,63 @@ test('Choice owned badges adapt when CLAIMED appears and disappears', async t =>
   await state.settle();
   assert.equal(badge.classList.contains('hbo-badge-below-claimed'), false);
   assert.equal(badge.style.top, '');
+});
+
+test('changing only a bundle image alt updates a reused thumbnail and the singular count', async t => {
+  const s = await content({ html: nextBundle(nextCard('Game')) });
+  t.after(s.close);
+  const img = s.document.querySelector('img');
+  assert.match(s.document.querySelector('#hbo-counter').textContent, /1 \/ 1 game in/);
+  img.alt = 'Unowned';
+  await s.settle();
+  assert.equal(s.document.querySelector('.hbo-badge'), null);
+  img.alt = 'Game';
+  await s.settle();
+  assert.ok(s.document.querySelector('.hbo-badge'));
+});
+
+test('the first update deadline survives more mutations and skips unrelated text ticks', async t => {
+  const s = await content({ html: nextBundle(nextCard('Game')) + '<p>Clock</p>' });
+  t.after(s.close);
+  const before = s.scans;
+  for (let i = 0; i < 10; i++) {
+    s.document.querySelector('p').textContent = String(i);
+    await s.settle();
+  }
+  assert.equal(s.scans, before);
+  const img = s.document.querySelector('img');
+  img.alt = 'Other';
+  await flush();
+  const [first] = s.timers.keys();
+  assert.ok(first);
+  for (let i = 0; i < 10; i++) {
+    img.alt = 'New ' + i;
+    await flush();
+    assert.ok(s.timers.has(first));
+  }
+  await s.runTimers(50);
+  assert.equal(s.document.querySelector('.hbo-badge'), null);
+});
+
+test('Next.js waits for a quiet interval without extending the maximum deadline', async t => {
+  const s = page(nextBundle(nextCard('Game')));
+  t.after(s.close);
+  s.window.chrome = {
+    runtime: { sendMessage: async () => ({ owned: ['game'] }) },
+    storage: { onChanged: { addListener() {} } }
+  };
+  s.window.eval(source('lib/normalize.js'));
+  s.window.eval(source('content.js'));
+  await flush();
+  const [deadline, quiet] = s.timers.keys();
+  assert.equal(s.timers.get(deadline).delay, 1000);
+  assert.equal(s.timers.get(quiet).delay, 200);
+  s.document.body.append(s.document.createElement('aside'));
+  await flush();
+  assert.ok(s.timers.has(deadline));
+  assert.ok(!s.timers.has(quiet));
+  assert.equal(s.document.querySelector('#hbo-counter'), null);
+  await s.runTimers(200);
+  assert.ok(s.document.querySelector('#hbo-counter'));
+  assert.equal(s.timers.size, 0);
 });
