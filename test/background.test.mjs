@@ -38,6 +38,7 @@ for (const firefox of [false, true]) {
     assert.equal(options.redirect, 'error');
     assert.equal(options.referrerPolicy, 'no-referrer');
     assert.equal(new URL(state.fetches[0].url).searchParams.get('key'), refresh.apiKey);
+    assert.equal(new URL(state.fetches[0].url).searchParams.get('skip_unvetted_apps'), 'false');
     assert.equal(state.timers.size, 0);
   });
 }
@@ -146,4 +147,36 @@ test('Steam rate limits and outages do not prompt key replacement', async () => 
     assert.doesNotMatch(result.message, /key/i);
     assert.deepEqual(state.storage.ownedGamesCache, oldCache);
   }
+});
+
+test('store batches omit credentials, reject DLC and unexpected IDs, and reuse results', async () => {
+  const game = { id: 1, appid: 1, name: 'Game', type: 0, item_type: 0, visible: true, success: 1 };
+  const items = [game, { ...game, id: 2, appid: 2, type: 4 }, { ...game, id: 3, appid: 3 },
+    { ...game, id: 4, appid: 4, visible: false }, { ...game, id: 5, appid: 5, item_type: 2 }];
+  const state = background({ fetchImpl: async () =>
+    ({ ok: true, json: async () => ({ response: { store_items: items } }) }) });
+  const message = { type: 'storeTitles', ids: [5, 1, 2, 4, 1] };
+  assert.deepEqual(await state.request(message), [[1, 'Game']]);
+  assert.deepEqual(await state.request({ ...message, ids: [1, 2, 4, 5] }), [[1, 'Game']]);
+  for (const ids of [[], [-1], ['1'], Array(51).fill(1)]) {
+    assert.deepEqual(await state.request({ ...message, ids }), []);
+  }
+  assert.equal(state.fetches.length, 1);
+  const { url, options } = state.fetches[0];
+  const params = new URL(url).searchParams;
+  assert.deepEqual([...params.keys()], ['input_json']);
+  assert.deepEqual(JSON.parse(params.get('input_json')), {
+    ids: [1, 2, 4, 5].map(appid => ({ appid })), context: { language: 'english', country_code: 'GB' }
+  });
+  assert.equal(options.credentials, 'omit');
+  assert.equal(options.referrerPolicy, 'no-referrer');
+  assert.equal(options.redirect, 'error');
+  assert.equal(state.timers.size, 0);
+});
+
+test('failed store requests return no extra matches and can retry', async () => {
+  const state = background({ fetchImpl: async () => { throw new Error('offline'); } });
+  for (let i = 0; i < 2; i++) assert.deepEqual(await state.request({ type: 'storeTitles', ids: [1] }), []);
+  assert.equal(state.fetches.length, 2);
+  assert.equal(state.timers.size, 0);
 });

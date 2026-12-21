@@ -27,12 +27,12 @@ The library doesn't update on its own. After buying games, open the options, pas
 
 ## What it does and doesn't match
 
-The extension compares titles with your cached Steam library. It keeps edition and remaster names separate, so a differently labelled edition may go unmarked. A title match cannot confirm which DLC you own.
+The extension compares titles with your cached Steam library. On game bundles, a renamed game can also match when its Steam app ID is in your library and the English Steam Store game title matches the Humble listing. If the store is unavailable, ordinary title matching still works. It keeps edition and remaster names separate, so a differently labelled edition may go unmarked. A title match cannot confirm which DLC you own.
 
 - Book and software bundles and playtests are ignored. Choice excludes games marked for other launchers unless Steam is also listed. If delivery details are unavailable, member cards are compared by title.
 - Free games aren't in the list Steam returns, so they never show as owned.
 - Names that are entirely non-Latin characters are skipped.
-- On ordinary bundle pages the extension doesn't check which platform each item is delivered on.
+- The extra store check requires Steam delivery. Ordinary title matching on game bundles does not check the launcher.
 
 ## Missing an Owned badge?
 
@@ -42,6 +42,7 @@ Open the toolbar icon to check when your library was last fetched. If you bought
 
 - The API key is never saved. It's sent to Steam over HTTPS for the fetch and the box is cleared afterwards. Keep it in a password manager. If you want to rotate it, revoke it at https://steamcommunity.com/dev/apikey and generate a new one.
 - Stored in the browser's local storage: your SteamID64, game names, available app IDs and the last fetch time. A successful refresh replaces older records that may contain playtime or image details. Use **Clear saved library** in settings to remove the local copy.
+- For the extra title check, Steam receives the bundle’s public Steam app IDs together. This can reveal the bundle being viewed. The request omits your API key, SteamID64, cookies, referrer and ownership results.
 - If Choice opens without game data, the extension can request Humble’s public Choice page once per visit. This request omits cookies and the referrer. Your Steam library stays in the browser.
 - No analytics and no remote code. Host permissions are `humblebundle.com` and `api.steampowered.com` only.
 

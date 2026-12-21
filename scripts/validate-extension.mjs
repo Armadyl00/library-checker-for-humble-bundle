@@ -19,7 +19,7 @@ export function createBrowserManifest(manifest, browser) {
       gecko: {
         id: 'humble-owned-overlay@armadyl.work',
         strict_min_version: '140.0',
-        data_collection_permissions: { required: ['authenticationInfo', 'personallyIdentifyingInfo'] }
+        data_collection_permissions: { required: ['authenticationInfo', 'personallyIdentifyingInfo', 'websiteContent', 'browsingActivity'] }
       },
       gecko_android: { strict_min_version: '142.0' }
     };
@@ -67,7 +67,7 @@ export function validateExtension(root = process.cwd(), { browser = 'chrome', ma
     assert(manifest.browser_specific_settings.gecko_android?.strict_min_version === '142.0',
       'Firefox Android minimum version must be 142.0 for built-in data consent');
     assertSameMembers('Firefox data collection permissions', gecko?.data_collection_permissions?.required,
-      ['authenticationInfo', 'personallyIdentifyingInfo']);
+      ['authenticationInfo', 'personallyIdentifyingInfo', 'websiteContent', 'browsingActivity']);
     backgrounds = manifest.background.scripts;
   } else {
     assert(browser === 'chrome', `Unknown browser: ${browser}`);

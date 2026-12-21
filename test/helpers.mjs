@@ -40,7 +40,7 @@ export function background({ cache, firefox = false, fetchImpl, readError = fals
   else vm.runInContext(source('lib/normalize.js'), context);
   vm.runInContext(source('background.js'), context);
   state.request = message => new Promise(resolve => {
-    state.listenerResult = listener(message, { id: chrome.runtime.id }, response => resolve(JSON.parse(JSON.stringify(response))));
+    state.listenerResult = listener(message, { id: chrome.runtime.id, url: 'https://www.humblebundle.com/games/test' }, response => resolve(JSON.parse(JSON.stringify(response))));
   });
   state.untrusted = message => listener(message, { id: 'another-extension' }, () => { state.untrustedResponse = true; });
   state.install = installed;

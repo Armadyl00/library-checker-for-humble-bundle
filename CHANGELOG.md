@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.6.1-canary.2
+
+- Check renamed games against English Steam Store titles on Humble game bundles. The extra match requires both the owned Steam app ID and the matching store title.
+- Fetch your library again to include games Steam filters out by default. Existing saved IDs work for the new title check without refreshing.
+- Steam receives the public app IDs in a bundle together and may infer which bundle you viewed. This lookup omits your API key, SteamID64, cookies and referrer. Firefox now declares website content and browsing activity.
+
 ## v3.6.1-canary.1
 
 - Paste a numeric Steam profile link or SteamID64 and press Enter to fetch your library.

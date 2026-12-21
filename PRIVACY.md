@@ -2,7 +2,9 @@ The extension uses SteamID64, a Steam Web API key entered by the user, cached St
 
 The extension does not persist the Steam Web API key. It sends the key and SteamID64 to Steam over HTTPS only when the user submits the library form. The API key input is cleared after the attempt. Older stored API keys are removed on extension installation/update and when settings are opened.
 
-Numeric profile links are converted to SteamID64 locally. Successful refreshes store only the SteamID64, game names, available app IDs and refresh time in local extension storage. Earlier versions may have stored playtime and image references. A successful refresh replaces those records. Clear saved library in settings removes the saved account number and library from this browser. Humble page content is processed locally and is not sent to Steam or the developer.
+Numeric profile links are converted to SteamID64 locally. Successful refreshes store only the SteamID64, game names, available app IDs and refresh time in local extension storage. Earlier versions may have stored playtime and image references. A successful refresh replaces those records. Clear saved library in settings removes the saved account number and library from this browser.
+
+On Humble game bundle pages, the extension can request English store names from Steam using the public Steam app IDs listed in the bundle. It sends the same batch regardless of which games match. It omits the API key, SteamID64, cookies, page URL and referrer. Steam receives your IP address and may infer which bundle you viewed from the IDs. The browser compares titles and ownership locally. The extension reuses public store results from memory for up to 30 minutes. No Humble page data is sent to the developer.
 
 If the Choice page lacks game data, the extension may request https://www.humblebundle.com/membership once per visit to read the public lineup. It omits cookies and the referrer and sends no Steam information. Humble receives standard network information such as the IP address. The lineup is kept in memory for the current page.
 
@@ -10,4 +12,4 @@ No data is sold or used for advertising.
 
 The use of information complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.
 
-The Firefox development manifest declares required transmission of authentication information and personally identifying information for the API key and SteamID64 sent to Steam. There is no telemetry or advertising data transmission.
+The Firefox manifest declares authentication and personally identifying information for library refreshes, plus website content and browsing activity for public bundle IDs. There is no telemetry or advertising data transmission.

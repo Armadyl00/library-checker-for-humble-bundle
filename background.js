@@ -18,7 +18,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   let request;
   if (message?.type === 'getOwnedSet') request = getOwnedSet();
-  else if (message?.type === 'refreshNow') request = refreshFromKey(message.apiKey, message.steamId);
+  else if (message?.type === 'storeTitles' && sender.url?.startsWith('https://www.humblebundle.com/games/')) {
+    request = storeTitles(message.ids);
+  } else if (message?.type === 'refreshNow') request = refreshFromKey(message.apiKey, message.steamId);
   else return;
 
   request.then(sendResponse, () => sendResponse({
@@ -41,7 +43,7 @@ async function refreshFromKey(apiKey, steamId) {
     return { error: 'missing_params' };
   }
 
-  const params = new URLSearchParams({ key: apiKey, steamid: steamId, include_appinfo: '1', format: 'json' });
+  const params = new URLSearchParams({ key: apiKey, steamid: steamId, include_appinfo: '1', skip_unvetted_apps: 'false', format: 'json' });
   const url = `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?${params}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -95,9 +97,58 @@ async function refreshFromKey(apiKey, steamId) {
 
 function buildResult(games, fetchedAt) {
   const owned = games.map(g => normalizeTitle(g.name)).filter(Boolean);
-  return { owned, fetchedAt, gameCount: games.length };
+  const appIds = games.map(g => g.appid).filter(id => Number.isSafeInteger(id) && id > 0);
+  return { owned, appIds, fetchedAt, gameCount: games.length };
 }
 
 function isValidGames(games) {
   return Array.isArray(games) && games.every(game => typeof game?.name === 'string' && game.name.trim());
+}
+
+// Cache public results by whole bundle, never by the user's owned subset.
+// Share concurrent requests and drop the cache when the worker exits.
+const storeBatches = new Map();
+
+async function storeTitles(ids) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 50 ||
+      !ids.every(id => Number.isInteger(id) && id > 0 && id <= 2147483647)) return [];
+
+  const batch = [...new Set(ids)].sort((a, b) => a - b);
+  const key = batch.join(',');
+  const cached = storeBatches.get(key);
+  if (cached && cached.expires > Date.now()) return cached.request;
+
+  if (storeBatches.size >= 32) storeBatches.delete(storeBatches.keys().next().value);
+  const request = fetchStoreTitles(batch);
+  storeBatches.set(key, { request, expires: Date.now() + 30 * 60 * 1000 });
+  const titles = await request;
+  if (!titles.length) storeBatches.delete(key);
+  return titles;
+}
+
+async function fetchStoreTitles(ids) {
+  const params = new URLSearchParams({ input_json: JSON.stringify({
+    ids: ids.map(appid => ({ appid })),
+    context: { language: 'english', country_code: 'GB' }
+  }) });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?${params}`, {
+      signal: controller.signal, cache: 'no-store', credentials: 'omit',
+      redirect: 'error', referrerPolicy: 'no-referrer'
+    });
+    if (!res.ok) return [];
+    const items = (await res.json())?.response?.store_items;
+    if (!Array.isArray(items)) return [];
+    return items.filter(item =>
+      item?.success === 1 && item.visible === true && item.item_type === 0 &&
+      item.type === 0 && item.id === item.appid && ids.includes(item.id) &&
+      typeof item.name === 'string' && item.name.trim()
+    ).map(item => [item.id, item.name]);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
 }
