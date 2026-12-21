@@ -55,7 +55,12 @@ async function refreshFromKey(apiKey, steamId) {
       redirect: 'error',
       referrerPolicy: 'no-referrer'
     });
-    if (!res.ok) return { error: 'fetch_failed', message: `Steam API returned HTTP ${res.status}. Check your API key and try again.` };
+    if (!res.ok) {
+      const message = res.status === 429 ? 'Steam is rate limiting requests. Wait a few minutes before trying again.'
+        : [401, 403].includes(res.status) ? 'Steam denied access. Check your API key and try again.'
+        : `Steam returned HTTP ${res.status}. Try again later.`;
+      return { error: 'fetch_failed', message };
+    }
     data = await res.json();
   } catch (err) {
     // Do not echo network errors that could include the request URL and key.
@@ -66,13 +71,16 @@ async function refreshFromKey(apiKey, steamId) {
     clearTimeout(timeout);
   }
 
-  const games = data?.response?.games ?? [];
+  const records = data?.response?.games ?? [];
 
-  if (Array.isArray(games) && games.length === 0) {
+  if (Array.isArray(records) && records.length === 0) {
     return { error: 'empty', hint: 'Steam profile game details may not be set to Public' };
   }
-  if (!isValidGames(games)) return { error: 'invalid_response' };
+  if (!isValidGames(records)) return { error: 'invalid_response' };
 
+  // Keep only matching data. Older, larger caches still work until the next refresh.
+  const games = records.map(({ appid, name }) =>
+    Number.isSafeInteger(appid) && appid > 0 ? { appid, name } : { name });
   const fetchedAt = Date.now();
   const result = buildResult(games, fetchedAt);
 

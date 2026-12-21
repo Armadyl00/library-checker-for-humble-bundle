@@ -9,7 +9,7 @@ async function options({ sendMessage = async () => ({ owned: ['game'], gameCount
     runtime: { getManifest: () => ({ version: '3.3.10' }), sendMessage },
     storage: { local: {
       async get() { if (readError) throw new Error('read failed'); return storage; },
-      async remove(key) { delete storage[key]; },
+      async remove(keys) { for (const key of [keys].flat()) delete storage[key]; },
       async set(value) { state.writes.push(value); },
     } },
   };
@@ -80,4 +80,57 @@ test('settings storage failure is visible and does not disable fetching', async 
   t.after(state.close);
   assert.equal(state.status.className, 'err');
   assert.equal(state.button.disabled, false);
+});
+
+test('profile links submit a number only and repeated submits wait for the fetch', async t => {
+  const calls = [];
+  let finish;
+  const state = await options({ sendMessage(message) {
+    calls.push(message);
+    return new Promise(resolve => { finish = resolve; });
+  } });
+  t.after(state.close);
+  const field = state.document.getElementById('steam-id');
+  field.value = `https://steamcommunity.com/profiles/${steamId}/?l=english#home`;
+  state.key.value = 'test';
+  field.form.requestSubmit();
+  field.form.requestSubmit();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].steamId, steamId);
+  finish({ owned: ['game'], fetchedAt: Date.now() });
+  await flush();
+  assert.equal(field.value, steamId);
+  assert.equal(state.key.value, '');
+  assert.equal(field.disabled, false);
+});
+
+test('custom, incomplete and unrelated URLs stay local', async t => {
+  let calls = 0;
+  const state = await options({ sendMessage() { calls++; } });
+  t.after(state.close);
+  for (const value of ['steamcommunity.com/id/person', 'steamcommunity.com/profiles/123',
+    `https://other.example/profiles/${steamId}`, `steamcommunity.com/profiles/${steamId}9`]) {
+    state.document.getElementById('steam-id').value = value;
+    state.key.value = 'test';
+    state.button.click();
+    assert.match(state.status.textContent, /SteamID64/);
+  }
+  assert.equal(calls, 0);
+});
+
+test('clearing library removes only local account and library data', async t => {
+  const storage = { steamId, ownedGamesCache: { steamId, fetchedAt: 1, games: [] }, other: 1 };
+  const state = await options({ storage });
+  t.after(state.close);
+  const section = state.document.getElementById('clear-section');
+  assert.equal(section.hidden, false);
+  assert.equal(section.open, false);
+  section.open = true;
+  state.key.value = 'test';
+  state.document.getElementById('clear-library').click();
+  await flush();
+  assert.deepEqual(storage, { other: 1 });
+  assert.equal(section.hidden, true);
+  assert.equal(state.key.value, '');
+  assert.equal(state.document.getElementById('steam-id').value, '');
 });

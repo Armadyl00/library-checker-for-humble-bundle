@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.6.1-canary.1
+
+- Paste a numeric Steam profile link or SteamID64 and press Enter to fetch your library.
+- Get clearer guidance when Steam refuses or rate limits a request.
+- Save only game names and available app IDs alongside the account number and refresh time on the next successful fetch.
+- Remove your local library from settings without affecting Steam.
+
 ## v3.6.0
 
 - Move the Owned badge to the bottom left when Humble shows a review score on a bundle thumbnail.

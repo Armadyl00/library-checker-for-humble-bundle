@@ -4,6 +4,8 @@ const apiKeyInput = document.getElementById('api-key');
 const steamIdInput = document.getElementById('steam-id');
 const toggleKeyBtn = document.getElementById('toggle-key');
 const refreshBtn = document.getElementById('refresh-btn');
+const clearSection = document.getElementById('clear-section');
+const clearBtn = document.getElementById('clear-library');
 const statusEl = document.getElementById('status');
 const cacheInfoEl = document.getElementById('cache-info');
 
@@ -34,22 +36,31 @@ toggleKeyBtn.addEventListener('click', () => {
 });
 
 // ── Fetch library ────────────────────────────────────────────────────────────
-refreshBtn.addEventListener('click', async () => {
-  const apiKey = apiKeyInput.value.trim();
-  const steamId = steamIdInput.value.trim();
+function readSteamId(value) {
+  if (/^\d{17}$/.test(value)) return value;
+  const profile = /^(?:https?:\/\/)?(?:www\.)?steamcommunity\.com\/profiles\/(\d{17})\/?(?:[?#].*)?$/i.exec(value);
+  return profile?.[1];
+}
 
-  if (!apiKey || !steamId) {
+document.getElementById('library-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (refreshBtn.disabled) return;
+  const apiKey = apiKeyInput.value.trim();
+  const profile = steamIdInput.value.trim();
+
+  if (!apiKey || !profile) {
     showStatus('Both fields are required.', 'err');
     return;
   }
 
-  if (!/^\d{17}$/.test(steamId)) {
-    showStatus('SteamID64 must be a 17-digit number.', 'err');
+  const steamId = readSteamId(profile);
+  if (!steamId) {
+    showStatus('Enter your 17-digit SteamID64 or a steamcommunity.com/profiles/ link. For a custom /id/ link, use steamid.io to find your number.', 'err');
     return;
   }
 
   showStatus('Fetching your Steam library…', 'info');
-  refreshBtn.disabled = true;
+  setBusy(true);
 
   try {
     const response = await chrome.runtime.sendMessage({
@@ -76,19 +87,45 @@ refreshBtn.addEventListener('click', async () => {
       return;
     }
     const count = response.gameCount ?? response.owned.length;
+    steamIdInput.value = steamId;
     updateCacheInfo({ fetchedAt: response.fetchedAt }, count);
-    showStatus(`Got ${gamesLabel(count)} from Steam.`, 'ok');
+    showStatus(`Got ${gamesLabel(count)} from Steam. Open a Humble bundle or Choice to see your matches.`, 'ok');
   } catch {
     showStatus('Could not contact the background script. Try reloading the extension and fetching again.', 'err');
   } finally {
-    apiKeyInput.value = '';
-    apiKeyInput.type = 'password';
-    toggleKeyBtn.textContent = 'Show';
-    refreshBtn.disabled = false;
+    clearKey();
+    setBusy(false);
   }
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+function setBusy(busy) {
+  for (const control of [refreshBtn, steamIdInput, apiKeyInput, toggleKeyBtn, clearBtn]) {
+    control.disabled = busy;
+  }
+}
+
+function clearKey() {
+  apiKeyInput.value = '';
+  apiKeyInput.type = 'password';
+  toggleKeyBtn.textContent = 'Show';
+}
+
+clearBtn.addEventListener('click', async () => {
+  setBusy(true);
+  try {
+    await chrome.storage.local.remove(['steamId', 'ownedGamesCache', 'steamApiKey']);
+    steamIdInput.value = '';
+    clearKey();
+    updateCacheInfo(null);
+    showStatus('Saved library removed from this browser.', 'ok');
+  } catch {
+    showStatus('Could not clear your saved library. Try again.', 'err');
+  } finally {
+    setBusy(false);
+  }
+});
+
 function showExtensionVersion() {
   const version = document.getElementById('version');
   if (version) version.textContent = `v${chrome.runtime.getManifest().version}`;
@@ -104,6 +141,8 @@ function showStatus(message, type) {
 }
 
 function updateCacheInfo(cache, count = cache?.games?.length ?? 0) {
+  clearSection.open = false;
+  clearSection.hidden = !cache;
   if (!cache?.fetchedAt) {
     cacheInfoEl.textContent = 'No library fetched yet.';
     return;

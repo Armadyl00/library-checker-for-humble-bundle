@@ -128,3 +128,22 @@ test('legacy keys are removed and unrelated senders are ignored', async () => {
   await state.clickAction();
   assert.equal(state.optionsOpened, true);
 });
+
+test('successful refresh discards playtime and image fields and keeps ID-less names', async () => {
+  const games = [{ appid: 42, name: 'Test', playtime_forever: 12, img_icon_url: 'icon' }, { name: 'Other' }];
+  const state = background({ cache: oldCache, fetchImpl: async () =>
+    ({ ok: true, json: async () => ({ response: { games } }) }) });
+  const result = await state.request(refresh);
+  assert.equal(result.gameCount, 2);
+  assert.deepEqual(state.storage.ownedGamesCache.games, [{ appid: 42, name: 'Test' }, { name: 'Other' }]);
+  assert.deepEqual(await state.request({ type: 'getOwnedSet' }), result);
+});
+
+test('Steam rate limits and outages do not prompt key replacement', async () => {
+  for (const status of [429, 503]) {
+    const state = background({ cache: oldCache, fetchImpl: async () => ({ ok: false, status }) });
+    const result = await state.request(refresh);
+    assert.doesNotMatch(result.message, /key/i);
+    assert.deepEqual(state.storage.ownedGamesCache, oldCache);
+  }
+});
