@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Steam Library Checker for Humble Bundle",
-  "version": "3.6.1",
+  "version": "3.6.2",
   "description": "Stop buying games you already own on Humble Bundle. See which bundle and Humble Choice games are already in your Steam library.",
   "permissions": [
     "storage"

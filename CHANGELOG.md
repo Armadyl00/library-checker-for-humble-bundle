@@ -1,5 +1,19 @@
 # Changelog
 
+## v3.6.2
+
+- An incomplete reply from Steam no longer replaces your saved library.
+- Different games with the same name are no longer mixed up on bundle pages.
+- Clearing your library can no longer be undone by a fetch that's still running.
+- Your API key is no longer part of the web address sent to Steam.
+
+## v3.6.2-canary.1
+
+- An incomplete reply from Steam no longer replaces your saved library.
+- Different games with the same name are no longer mixed up on bundle pages.
+- Clearing your library can no longer be undone by a fetch that's still running.
+- Your API key is no longer part of the web address sent to Steam.
+
 ## v3.6.1
 
 - Finds more games you own, including renamed ones. Fetch your library again to get them all.
@@ -7,53 +21,6 @@
 - Clearer setup and error messages.
 - Clear your saved library from settings.
 - Steam now receives a bundle's game IDs to check renamed titles. Your key and SteamID64 aren't included.
-
-## v3.6.1-canary.9
-
-- Simplify the popup, error messages, README and release notes.
-
-## v3.6.1-canary.8
-
-- Shorten the settings page and link the privacy policy at the bottom.
-
-## v3.6.1-canary.7
-
-- Show in settings that your Steam profile and game details must be Public.
-- Refresh the README screenshots, add a problem report form and update the build tools.
-
-## v3.6.1-canary.6
-
-- Skip unnamed entries in Steam's response instead of rejecting the whole library.
-
-## v3.6.1-canary.5
-
-- Show a small spinner during slow title checks without changing the counter text.
-- Identify the active saved library after a failed refresh.
-- Offer a setup button the first time you open the toolbar panel.
-- Reuse public store results for up to 72 hours within a browser session.
-- Accept custom Steam profile links alongside numeric links and SteamID64. Steam resolves the profile name once, then the extension saves the numeric ID after a successful fetch.
-
-## v3.6.1-canary.4
-
-- Fix missing renamed-game badges in Chrome after clicking through from Humble’s Games page. The extension now checks the current tab URL even when Chrome reports the original page as the message source.
-
-## v3.6.1-canary.3
-
-- Restore renamed-game badges when opening a bundle from Humble’s Games page without a reload.
-- If the listing data is missing or stale, retrieve the public bundle once per visit. Existing matches stay visible while the check runs.
-
-## v3.6.1-canary.2
-
-- Check renamed games against English Steam Store titles on Humble game bundles. The extra match requires both the owned Steam app ID and the matching store title.
-- Fetch your library again to include games Steam filters out by default. Existing saved IDs work for the new title check without refreshing.
-- Steam receives the public app IDs in a bundle together and may infer which bundle you viewed. This lookup omits your API key, SteamID64, cookies and referrer. Firefox now declares website content and browsing activity.
-
-## v3.6.1-canary.1
-
-- Paste a numeric Steam profile link or SteamID64 and press Enter to fetch your library.
-- Get clearer guidance when Steam refuses or rate limits a request.
-- Save only game names and available app IDs alongside the account number and refresh time on the next successful fetch.
-- Remove your local library from settings without affecting Steam.
 
 ## v3.6.0
 
