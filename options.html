@@ -82,6 +82,9 @@
     #status.ok { color: var(--ok); }
     #status.err { color: var(--err); }
 
+    details { margin-top: 20px; font-size: 13px; }
+    summary { cursor: pointer; color: var(--muted); }
+
     footer {
       margin-top: 40px;
       padding-top: 14px;
@@ -95,24 +98,33 @@
   <main>
     <h1>Steam Library Checker for Humble Bundle</h1>
 
-    <label for="steam-id">SteamID64</label>
-    <input type="text" id="steam-id" placeholder="e.g. 76561198000000000" autocomplete="off" spellcheck="false" maxlength="20" />
-    <p class="hint">Find yours on <a href="https://steamid.io" target="_blank" rel="noopener">steamid.io</a>.</p>
+    <form id="library-form" autocomplete="off">
+      <label for="steam-id">SteamID64 or Steam profile URL</label>
+      <input type="text" id="steam-id" placeholder="e.g. steamcommunity.com/id/yourname" autocomplete="off" spellcheck="false" />
+      <p class="hint">Your Steam profile and game details must be Public.</p>
 
-    <label for="api-key">Steam Web API key</label>
-    <div class="key-row">
-      <input type="password" id="api-key" placeholder="Paste your key" autocomplete="off" spellcheck="false" />
-      <button id="toggle-key" type="button">Show</button>
-    </div>
-    <p class="hint">Get one at <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">steamcommunity.com/dev/apikey</a>. It isn't saved.</p>
+      <label for="api-key">Steam Web API key</label>
+      <div class="key-row">
+        <input type="password" id="api-key" placeholder="Paste your key" autocomplete="off" spellcheck="false" />
+        <button id="toggle-key" type="button">Show</button>
+      </div>
+      <p class="hint">Get one at <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">steamcommunity.com/dev/apikey</a>. It isn’t saved.</p>
 
-    <button id="refresh-btn" type="button">Fetch library</button>
+      <button id="refresh-btn" type="submit">Fetch library</button>
+    </form>
     <p id="cache-info"></p>
     <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+
+    <details id="clear-section" hidden>
+      <summary>Clear saved library</summary>
+      <p>Remove your SteamID64 and saved game list from this browser? Your Steam account won’t change.</p>
+      <button id="clear-library" type="button">Remove saved data</button>
+    </details>
 
     <footer>
       <span id="version"></span> ·
       <a href="https://github.com/Armadyl00/library-checker-for-humble-bundle" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://github.com/Armadyl00/library-checker-for-humble-bundle/blob/main/PRIVACY.md" target="_blank" rel="noopener">Privacy</a> ·
       <a href="https://github.com/Armadyl00/library-checker-for-humble-bundle/issues" target="_blank" rel="noopener">Report a problem</a>
     </footer>
   </main>

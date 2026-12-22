@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.6.1
+
+- Finds more games you own, including renamed ones. Fetch your library again to get them all.
+- Paste your Steam profile link instead of finding your SteamID64.
+- Clearer setup and error messages.
+- Clear your saved library from settings.
+- Steam now receives a bundle's game IDs to check renamed titles. Your key and SteamID64 aren't included.
+
 ## v3.6.0
 
 - Move the Owned badge to the bottom left when Humble shows a review score on a bundle thumbnail.

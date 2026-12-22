@@ -2,6 +2,8 @@
   'use strict';
 
   let ownedSet = null;
+  const verifiedImages = new Map();
+  let verifying = false;
   let mutationObserver = null;
   let tagTimer = null;
   let lastUrl = location.href;
@@ -60,6 +62,23 @@
     ownedSet = new Set(response.owned.filter(title => typeof title === 'string' && title));
     tagPage();
     startMutationObserver();
+    if (pageKind === 'bundle' && response.appIds?.length && isNextLayout()) {
+      // Avoid flashing a spinner for fast, cached checks.
+      const timer = setTimeout(() => {
+        if (version !== initVersion || location.href !== url) return;
+        verifying = true;
+        document.getElementById('hbo-counter')?.setAttribute('aria-busy', 'true');
+      }, 250);
+      try {
+        await verifyStoreTitles(version, url, new Set(response.appIds));
+      } finally {
+        clearTimeout(timer);
+        if (version === initVersion) {
+          verifying = false;
+          document.getElementById('hbo-counter')?.removeAttribute('aria-busy');
+        }
+      }
+    }
   }
 
   // Avoid inserting nodes while React is attaching to server-rendered markup.
@@ -111,7 +130,7 @@
     for (const { cardEl, titleText } of tiles) {
       titles.add(titleText);
       const norm = normalizeTitle(titleText);
-      if (norm && ownedSet.has(norm)) {
+      if (norm && (ownedSet.has(norm) || verifiedCard(cardEl, titleText))) {
         ownedTitles.add(titleText);
         if (!cardEl) continue;
         ownedCards.add(cardEl);
@@ -196,6 +215,110 @@
     });
 
     return results;
+  }
+
+  // A Steam ID alone can refer to the base game of a paid edition.
+  // Keep extra matches tied to both the exact listing and its thumbnail.
+  function verifiedCard(card, title) {
+    const image = verifiedImages.get(title);
+    if (!image || !card) return false;
+    const src = card.querySelector('img[alt]')?.getAttribute('src');
+    if (!src) return false;
+    try {
+      const url = new URL(src, location.href);
+      const original = url.pathname === '/_next/image' ? url.searchParams.get('url') : url.href;
+      return getUrlPath(original) === image;
+    } catch {
+      return false;
+    }
+  }
+
+  let bundleRequest = null;
+
+  function publicPageScripts(html) {
+    const scripts = html.matchAll(/<script\b[^>]*>([^<]*?__next_f\.push\(\[1,[\s\S]*?)<\/script>/gi);
+    return Array.from(scripts, match => match[1]);
+  }
+
+  function readBundlePage(scripts, slug) {
+    const stream = nextStream(scripts);
+    const marker = '"bundlePage":';
+    const at = stream.indexOf(marker);
+    if (at === -1) return null;
+    const page = parseJsonAt(stream, at + marker.length);
+    return page?.slug === slug && Array.isArray(page.tiers) ? page : null;
+  }
+
+  // In-site navigation can leave the previous page's scripts in the document.
+  // Share a single public lookup across library updates during this visit.
+  async function fetchBundlePage(slug, controller) {
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch('https://www.humblebundle.com/games/' + slug, {
+        credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: controller.signal
+      });
+      if (!response.ok) return null;
+      const html = await response.text();
+      if (!controller.signal.aborted) return readBundlePage(publicPageScripts(html), slug);
+    } catch {
+      // Existing title matches stay visible even if Humble is offline.
+    } finally {
+      clearTimeout(timeout);
+    }
+    return null;
+  }
+
+  async function verifyStoreTitles(version, url, ownedIds) {
+    const slug = location.pathname.match(/^\/games\/([a-z0-9_-]+)\/?$/i)?.[1];
+    if (!slug) return;
+    let page = readBundlePage(Array.from(document.querySelectorAll('script:not([src])'), s => s.textContent), slug);
+    if (!page && typeof fetch === 'function') {
+      if (!bundleRequest) {
+        const controller = new AbortController();
+        bundleRequest = { slug, controller, result: fetchBundlePage(slug, controller) };
+      }
+      page = await bundleRequest.result;
+    }
+    if (!page || version !== initVersion || location.href !== url) return;
+
+    const products = new Map();
+    const ids = new Set();
+    for (const tier of page.tiers) {
+      if (!Array.isArray(tier?.bundleItems)) continue;
+      for (const item of tier.bundleItems) {
+        if (typeof item?.title !== 'string') continue;
+        const title = item.title.trim();
+        // Repeated title metadata is ambiguous, even across different tiers.
+        if (products.has(title)) {
+          products.set(title, null);
+          continue;
+        }
+        const id = item.steamAppId;
+        if ((item.bundleType && item.bundleType !== 'games') || !Array.isArray(item.deliveryMethods) ||
+            !item.deliveryMethods.includes('steam') || !Number.isSafeInteger(id) || id <= 0) continue;
+        products.set(title, item);
+        ids.add(id);
+      }
+    }
+    if (!ids.size || ids.size > 50) return;
+
+    // Send the full public batch so the request reveals no ownership decisions.
+    try {
+      const entries = await chrome.runtime.sendMessage({ type: 'storeTitles', ids: [...ids] });
+      if (version !== initVersion || location.href !== url || !Array.isArray(entries)) return;
+      const titles = new Map(entries);
+      for (const [title, item] of products) {
+        if (!item || !ownedIds.has(item.steamAppId)) continue;
+        const name = titles.get(item.steamAppId);
+        const image = getUrlPath(item.thumbnailImageUrl);
+        if (name && image && name.trim().toLowerCase() === title.toLowerCase()) {
+          verifiedImages.set(title, image);
+        }
+      }
+      if (verifiedImages.size) tagPage();
+    } catch {
+      // The normal library badges already work without the store.
+    }
   }
 
   function findBundleTiles() {
@@ -395,8 +518,7 @@
       // Read only the serialized chunks. Never render or execute fetched HTML.
       const html = await response.text();
       if (controller.signal.aborted || location.href !== url || nextChoiceProducts) return;
-      const scripts = html.matchAll(/<script\b[^>]*>([^<]*?__next_f\.push\(\[1,[\s\S]*?)<\/script>/gi);
-      const products = readNextChoiceProducts(Array.from(scripts, match => match[1]));
+      const products = readNextChoiceProducts(publicPageScripts(html));
       if (products.length) nextChoiceProducts = products;
     } catch {
       if (!controller.signal.aborted) console.warn('[Humble Owned Overlay] Could not load the Choice lineup.');
@@ -490,7 +612,7 @@
     }
   }
 
-  function readNextChoiceProducts(scripts) {
+  function nextStream(scripts) {
     let stream = '';
     scripts.forEach(text => {
       if (!text.includes('__next_f.push([1,')) return;
@@ -503,10 +625,15 @@
       }
     });
 
+    return stream;
+  }
+
+  function readNextChoiceProducts(scripts) {
+    const stream = nextStream(scripts);
     const products = [];
     const marker = '"subscriptionProducts":';
     for (let at = stream.indexOf(marker); at !== -1; at = stream.indexOf(marker, at + 1)) {
-      const list = parseJsonArrayAt(stream, at + marker.length);
+      const list = parseJsonAt(stream, at + marker.length);
       if (!Array.isArray(list)) continue;
 
       for (const item of list) {
@@ -531,9 +658,9 @@
     }
   }
 
-  // Parses the JSON array that starts at text[start], ignoring what follows.
-  function parseJsonArrayAt(text, start) {
-    if (text[start] !== '[') return null;
+  // Parses the JSON array or object that starts at text[start], ignoring what follows.
+  function parseJsonAt(text, start) {
+    if (text[start] !== '[' && text[start] !== '{') return null;
 
     let depth = 0;
     let inString = false;
@@ -590,6 +717,7 @@
     if (!counter) {
       counter = document.createElement('div');
       counter.id = 'hbo-counter';
+      if (verifying) counter.setAttribute('aria-busy', 'true');
     }
 
     counter.classList.toggle('hbo-choice-counter', pageKind === 'choice');
@@ -790,7 +918,7 @@
 
     observedBody = document.body;
     const options = { childList: true, subtree: true, characterData: true };
-    options.attributeFilter = isChoicePage() ? ['src', 'aria-label', 'alt'] : ['alt', 'data-bundle-type'];
+    options.attributeFilter = isChoicePage() ? ['src', 'aria-label', 'alt'] : ['src', 'alt', 'data-bundle-type'];
     mutationObserver.observe(observedBody, options);
   }
 
@@ -832,6 +960,8 @@
 
   function reloadLibrary() {
     ownedSet = null;
+    verifiedImages.clear();
+    verifying = false;
     clearTimeout(tagTimer);
     tagTimer = null;
     cachedIntro = null;
@@ -843,6 +973,10 @@
 
   function checkNavigation() {
     if (location.href !== lastUrl || (observedBody && observedBody !== document.body)) {
+      if (bundleRequest && location.pathname.replace(/\/$/, '') !== '/games/' + bundleRequest.slug) {
+        bundleRequest.controller.abort();
+        bundleRequest = null;
+      }
       choiceRequest?.abort();
       choiceRequest = null;
       waitingForLineup = false;

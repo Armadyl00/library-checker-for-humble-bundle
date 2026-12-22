@@ -1,7 +1,6 @@
 'use strict';
 
 const versionEl = document.getElementById('version');
-const statusEl = document.getElementById('status');
 const gameCountEl = document.getElementById('game-count');
 const lastUpdatedEl = document.getElementById('last-updated');
 const openOptionsBtn = document.getElementById('open-options');
@@ -12,13 +11,12 @@ chrome.storage.local.get('ownedGamesCache', result => {
   const cache = result.ownedGamesCache;
 
   if (!cache?.fetchedAt) {
-    statusEl.textContent = 'Not loaded';
-    gameCountEl.textContent = '-';
-    lastUpdatedEl.textContent = '-';
+    document.getElementById('setup').hidden = false;
+    openOptionsBtn.textContent = 'Set up Steam library';
     return;
   }
 
-  statusEl.textContent = 'Loaded';
+  document.querySelector('dl').hidden = false;
   gameCountEl.textContent = String(cache.games?.length ?? 0);
   lastUpdatedEl.textContent = formatCacheAge(cache.fetchedAt);
 });

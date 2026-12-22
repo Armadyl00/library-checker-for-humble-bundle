@@ -359,3 +359,151 @@ test('bundle badges clear the review pill only while a rating is present', async
   thumbnail.nextElementSibling.remove();
   assert.equal(s.window.getComputedStyle(badge).top, '6px');
 });
+
+function storeBundle(slug = 'test') {
+  const bundleItems = ['Renamed Game', 'Game Gold Edition', 'Other', 'Original', 'Non Steam'].map((title, index) =>
+    ({ title, steamAppId: index + 1, deliveryMethods: [index === 4 ? 'other' : 'steam'],
+      thumbnailImageUrl: 'https://example.org/' + index + '.jpg' }));
+  const data = { bundlePage: { slug, tiers: [{ bundleItems }] } };
+  const tiles = bundleItems.map(item => nextCard(item.title).replace('<img ', `<img src="${item.thumbnailImageUrl}" `));
+  return nextBundle(tiles.join('')) + `<script>self.__next_f.push(${JSON.stringify([1, JSON.stringify(data)])})</script>`;
+}
+
+test('store title and owned ID must agree on the same card, including when it is reused', async t => {
+  const batches = [];
+  const state = await content({ html: storeBundle(), sendMessage: async message => {
+    if (message.type === 'getOwnedSet') return { owned: ['original'], appIds: [1, 2, 4, 5] };
+    batches.push(Array.from(message.ids));
+    return [[1, 'Renamed Game'], [2, 'Game'], [3, 'Other'], [5, 'Non Steam']];
+  } });
+  t.after(state.close);
+  assert.deepEqual(batches, [[1, 2, 3, 4]]);
+  const badges = () => [...state.document.querySelectorAll('.hbo-badge')].map(x => x.parentElement.querySelector('img').alt);
+  assert.deepEqual(badges(), ['Renamed Game', 'Original']);
+  assert.match(state.document.querySelector('#hbo-counter').textContent, /2 \/ 5/);
+  state.document.querySelector('img').src = 'https://example.org/replaced.jpg';
+  await state.settle();
+  assert.deepEqual(badges(), ['Original']);
+});
+
+test('store verification never blocks existing badges or leaks across navigation', async t => {
+  let finish;
+  const state = await content({ html: storeBundle(), sendMessage: async message =>
+    message.type === 'getOwnedSet' ? { owned: ['original'], appIds: [1] } : new Promise(resolve => { finish = resolve; }) });
+  t.after(state.close);
+  assert.equal(state.document.querySelectorAll('.hbo-badge').length, 1);
+  state.window.history.pushState({}, '', '/games/another');
+  state.window.dispatchEvent(new state.window.Event('popstate'));
+  await state.settle();
+  finish([[1, 'Renamed Game']]);
+  await state.settle();
+  assert.equal(state.document.querySelectorAll('.hbo-badge').length, 1);
+});
+
+test('offline store or old cache preserves title matches without adding badges', async t => {
+  for (const appIds of [undefined, [1]]) {
+    let requests = 0;
+    const state = await content({ html: storeBundle(), sendMessage: async message => {
+      if (message.type === 'getOwnedSet') return { owned: ['original'], appIds };
+      requests++;
+      throw new Error('unavailable');
+    } });
+    t.after(state.close);
+    assert.equal(requests, appIds ? 1 : 0);
+    assert.equal(state.document.querySelectorAll('.hbo-badge').length, 1);
+    assert.match(state.document.querySelector('#hbo-counter').textContent, /1 \/ 5/);
+  }
+});
+
+async function openBundleFromGames(t, fetch, pending = false) {
+  const state = await content({
+    url: 'https://www.humblebundle.com/games',
+    html: storeBundle('previous-bundle'),
+    sendMessage: async message => message.type === 'getOwnedSet'
+      ? { owned: ['original'], appIds: [1] } : [[1, 'Renamed Game']]
+  });
+  t.after(state.close);
+  state.window.fetch = fetch;
+  state.window.history.pushState({}, '', '/games/test?source=listing#games');
+  state.window.dispatchEvent(new state.window.Event('popstate'));
+  if (pending) {
+    await flush();
+    await state.runTimers();
+  } else await state.settle();
+  return state;
+}
+
+test('bundle navigation retrieves public metadata once and preserves the current matches', async t => {
+  const calls = [];
+  const state = await openBundleFromGames(t, async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, text: async () => storeBundle() };
+  });
+  assert.match(state.document.querySelector('#hbo-counter').textContent, /2 \/ 5/);
+  state.storageChanged({ ownedGamesCache: {} }, 'local');
+  await state.settle();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://www.humblebundle.com/games/test');
+  assert.equal(calls[0].options.credentials, 'omit');
+  assert.equal(calls[0].options.referrerPolicy, 'no-referrer');
+  assert.equal(calls[0].options.redirect, 'error');
+  assert.equal(state.document.querySelectorAll('.hbo-badge').length, 2);
+});
+
+test('failed, malformed or unrelated public bundle pages keep ordinary matches', async t => {
+  for (const fetch of [
+    async () => { throw new Error('offline'); },
+    async () => ({ ok: false }),
+    async () => ({ ok: true, text: async () => '<html>missing</html>' }),
+    async () => ({ ok: true, text: async () => storeBundle('unrelated') })
+  ]) {
+    const state = await openBundleFromGames(t, fetch);
+    assert.equal(state.requests, 1);
+    assert.match(state.document.querySelector('#hbo-counter').textContent, /1 \/ 5/);
+  }
+});
+
+test('leaving a bundle cancels the public lookup and ignores late results', async t => {
+  let signal, finish;
+  const state = await openBundleFromGames(t, (_, options) => {
+    signal = options.signal;
+    return new Promise(resolve => { finish = resolve; });
+  }, true);
+  assert.equal(signal.aborted, false);
+  assert.equal(state.document.querySelectorAll('.hbo-badge').length, 1);
+  state.window.history.pushState({}, '', '/games');
+  state.window.dispatchEvent(new state.window.Event('popstate'));
+  assert.equal(signal.aborted, true);
+  finish({ ok: true, text: async () => storeBundle() });
+  await state.settle();
+  assert.equal(state.requests, 1);
+  assert.equal(state.document.querySelector('.hbo-badge'), null);
+});
+
+test('a timed-out bundle lookup keeps the original badge and ignores late HTML', async t => {
+  let finish, signal;
+  const state = await openBundleFromGames(t, (_, options) => {
+    signal = options.signal;
+    return new Promise(resolve => { finish = resolve; });
+  }, true);
+  await state.runTimers(10000);
+  assert.equal(signal.aborted, true);
+  finish({ ok: true, text: async () => storeBundle() });
+  await state.settle();
+  assert.equal(state.requests, 1);
+  assert.match(state.document.querySelector('#hbo-counter').textContent, /1 \/ 5/);
+});
+
+test('slow verification marks the counter busy without changing its wording and clears on failure', async t => {
+  let finish;
+  const state = await content({ html: storeBundle(), sendMessage: async message =>
+    message.type === 'getOwnedSet' ? { owned: ['original'], appIds: [1] } : new Promise(resolve => { finish = resolve; }) });
+  t.after(state.close);
+  const counter = state.document.getElementById('hbo-counter');
+  assert.equal(counter.getAttribute('aria-busy'), 'true');
+  const text = counter.textContent;
+  finish([]);
+  await state.settle();
+  assert.equal(counter.hasAttribute('aria-busy'), false);
+  assert.equal(counter.textContent, text);
+});

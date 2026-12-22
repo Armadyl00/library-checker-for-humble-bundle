@@ -9,7 +9,7 @@ async function options({ sendMessage = async () => ({ owned: ['game'], gameCount
     runtime: { getManifest: () => ({ version: '3.3.10' }), sendMessage },
     storage: { local: {
       async get() { if (readError) throw new Error('read failed'); return storage; },
-      async remove(key) { delete storage[key]; },
+      async remove(keys) { for (const key of [keys].flat()) delete storage[key]; },
       async set(value) { state.writes.push(value); },
     } },
   };
@@ -63,7 +63,7 @@ test('a rejected background message displays an error and restores controls', as
   await state.fetch();
   assert.equal(state.key.value, '');
   assert.equal(state.button.disabled, false);
-  assert.match(state.status.textContent, /Could not contact/);
+  assert.match(state.status.textContent, /Something went wrong/);
 });
 
 test('loading settings removes a legacy key and prefers the cached account ID', async t => {
@@ -80,4 +80,87 @@ test('settings storage failure is visible and does not disable fetching', async 
   t.after(state.close);
   assert.equal(state.status.className, 'err');
   assert.equal(state.button.disabled, false);
+});
+
+test('profile links submit a number only and repeated submits wait for the fetch', async t => {
+  const calls = [];
+  let finish;
+  const state = await options({ sendMessage(message) {
+    calls.push(message);
+    return new Promise(resolve => { finish = resolve; });
+  } });
+  t.after(state.close);
+  const field = state.document.getElementById('steam-id');
+  field.value = `https://steamcommunity.com/profiles/${steamId}/?l=english#home`;
+  state.key.value = 'test';
+  field.form.requestSubmit();
+  field.form.requestSubmit();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].steamId, steamId);
+  finish({ owned: ['game'], fetchedAt: Date.now() });
+  await flush();
+  assert.equal(field.value, steamId);
+  assert.equal(state.key.value, '');
+  assert.equal(field.disabled, false);
+});
+
+test('invalid, incomplete and unrelated URLs stay local', async t => {
+  let calls = 0;
+  const state = await options({ sendMessage() { calls++; } });
+  t.after(state.close);
+  for (const value of ['steamcommunity.com/id/person/games', 'steamcommunity.com/id/abc%2Fxyz', 'steamcommunity.com/profiles/123',
+    `https://other.example/profiles/${steamId}`, `steamcommunity.com/profiles/${steamId}9`]) {
+    state.document.getElementById('steam-id').value = value;
+    state.key.value = 'test';
+    state.button.click();
+    assert.match(state.status.textContent, /SteamID64/);
+  }
+  assert.equal(calls, 0);
+});
+
+test('clearing library removes only local account and library data', async t => {
+  const storage = { steamId, ownedGamesCache: { steamId, fetchedAt: 1, games: [] }, other: 1 };
+  const state = await options({ storage });
+  t.after(state.close);
+  const section = state.document.getElementById('clear-section');
+  assert.equal(section.hidden, false);
+  assert.equal(section.open, false);
+  section.open = true;
+  state.key.value = 'test';
+  state.document.getElementById('clear-library').click();
+  await flush();
+  assert.deepEqual(storage, { other: 1 });
+  assert.equal(section.hidden, true);
+  assert.equal(state.key.value, '');
+  assert.equal(state.document.getElementById('steam-id').value, '');
+});
+
+test('vanity links drop tracking parameters and display the resolved SteamID64', async t => {
+  let message;
+  const state = await options({ sendMessage: async request => {
+    message = request;
+    return { owned: ['game'], steamId, fetchedAt: Date.now() };
+  } });
+  t.after(state.close);
+  const field = state.document.getElementById('steam-id');
+  field.value = 'https://steamcommunity.com/id/Example_Name/?query=ignored#home';
+  state.key.value = 'test';
+  state.button.click();
+  await flush();
+  assert.equal(message.vanity, 'Example_Name');
+  assert.equal(message.steamId, undefined);
+  assert.equal(field.value, steamId);
+  assert.equal(state.key.value, '');
+});
+
+test('a failed account switch says the saved library is still used and keeps the retry', async t => {
+  const previous = '76561198000000001';
+  const storage = { ownedGamesCache: { steamId: previous, fetchedAt: Date.now(), games: [{ name: 'Test' }] } };
+  const state = await options({ storage, sendMessage: async () => ({ error: 'fetch_failed', message: 'Denied.' }) });
+  t.after(state.close);
+  await state.fetch();
+  assert.match(state.status.textContent, /^Denied\. Still using your last saved library\.$/);
+  assert.equal(state.document.getElementById('steam-id').value, steamId);
+  assert.equal(state.key.value, '');
+  assert.deepEqual(state.writes, []);
 });

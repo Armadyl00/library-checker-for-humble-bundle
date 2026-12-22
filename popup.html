@@ -41,6 +41,7 @@
 
     h1 { margin: 0; font-size: 14px; font-weight: 600; }
 
+    [hidden] { display: none; }
     dl {
       display: grid;
       grid-template-columns: auto 1fr;
@@ -67,9 +68,8 @@
 <body>
   <h1>Steam Library Checker for Humble Bundle</h1>
 
-  <dl>
-    <dt>Status</dt>
-    <dd id="status">Checking...</dd>
+  <p id="setup" hidden>Connect your Steam library to see which games you already own on Humble.</p>
+  <dl hidden>
     <dt>Games</dt>
     <dd id="game-count">-</dd>
     <dt>Updated</dt>

@@ -68,3 +68,24 @@
 #hbo-counter.hbo-choice-counter {
   margin: 0;
 }
+
+#hbo-counter[aria-busy="true"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  margin-left: 0.55em;
+  vertical-align: -0.08em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: hbo-checking 0.85s linear infinite;
+}
+
+@keyframes hbo-checking {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #hbo-counter[aria-busy="true"]::after { animation: none; }
+}

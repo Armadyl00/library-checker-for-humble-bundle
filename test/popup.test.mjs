@@ -23,15 +23,17 @@ test('toolbar popup shows an unconfigured cache and the installed version', t =>
   t.after(state.close);
   const version = JSON.parse(fs.readFileSync('manifest.json', 'utf8')).version;
   assert.equal(state.document.getElementById('version').textContent, `v${version}`);
-  assert.equal(state.document.getElementById('status').textContent, 'Not loaded');
-  assert.equal(state.document.getElementById('game-count').textContent, '-');
-  assert.equal(state.document.getElementById('last-updated').textContent, '-');
+  assert.equal(state.document.querySelector('dl').hidden, true);
+  assert.equal(state.document.getElementById('setup').hidden, false);
+  assert.equal(state.document.getElementById('open-options').textContent, 'Set up Steam library');
+  assert.equal(state.optionsOpened, undefined);
 });
 
 test('toolbar popup reads the shared library cache and refresh age', t => {
   const state = popup({ fetchedAt: Date.now() - 5 * 60000, games: [{ name: 'Game' }, { name: 'Other Game' }] });
   t.after(state.close);
-  assert.equal(state.document.getElementById('status').textContent, 'Loaded');
+  assert.equal(state.document.querySelector('dl').hidden, false);
+  assert.equal(state.document.getElementById('setup').hidden, true);
   assert.equal(state.document.getElementById('game-count').textContent, '2');
   assert.equal(state.document.getElementById('last-updated').textContent, '5 min ago');
 });

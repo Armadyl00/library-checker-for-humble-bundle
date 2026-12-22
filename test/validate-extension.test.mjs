@@ -106,6 +106,7 @@ test('Firefox validation rejects a worker, reversed loading order, or missing da
     manifest => { manifest.background.service_worker = 'background.js'; },
     manifest => { manifest.background.scripts.reverse(); },
     manifest => { delete manifest.browser_specific_settings.gecko.data_collection_permissions; },
+    manifest => { manifest.browser_specific_settings.gecko.data_collection_permissions.required.pop(); },
   ]) {
     const manifest = createBrowserManifest(original, 'firefox');
     modify(manifest);

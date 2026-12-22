@@ -2,48 +2,42 @@
 
 A browser extension that shows which games in a Humble Bundle or Humble Choice month you already own on Steam. Owned games get a green **Owned** badge, and a counter near the top shows "X / Y games owned".
 
-Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/humble-bundle-owned-overl/bkbliccgapgfedaploklillhkmlailik). Problems or requests: [open an issue](https://github.com/Armadyl00/library-checker-for-humble-bundle/issues).
-
-> **Status, November 2026:** Current GitHub releases support Humble's redesigned site. The pre-redesign version is preserved on [`backup/main-before-redesign-2026-11-12`](https://github.com/Armadyl00/library-checker-for-humble-bundle/tree/backup/main-before-redesign-2026-11-12), and the [v3.4.7 downloads](https://github.com/Armadyl00/library-checker-for-humble-bundle/releases/tag/v3.4.7) remain available as a fallback.
+Install from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/humble-bundle-owned-overlay/) or the [Chrome Web Store](https://chromewebstore.google.com/detail/humble-bundle-owned-overl/bkbliccgapgfedaploklillhkmlailik). Problems or requests: [open an issue](https://github.com/Armadyl00/library-checker-for-humble-bundle/issues).
 
 > **Disclaimer:** This extension was built collaboratively with [Claude](https://claude.com) for personal use and learning. I am not a software engineer. The code is published as-is, so review it yourself before installing.
 
 ## Screenshots
 
-These show Humble's old layout and will be redone once the redesign settles.
+<img src="docs/screenshots/bundle.jpg" alt="Humble bundle with a counter showing four of eight games owned and green Owned badges on two of the visible games" width="780">
 
-<img src="docs/screenshots/bundle-counter.png" alt="Bundle page counter showing seven of eight games owned" width="943">
-
-<img src="docs/screenshots/owned-badge.png" alt="Owned badges over Humble Bundle game tiles" width="949">
+<img src="docs/screenshots/settings.png" alt="Settings page with fields for a Steam profile link and Steam Web API key" width="640">
 
 ## Setup
 
 1. Get a Steam Web API key at https://steamcommunity.com/dev/apikey (the domain can be `localhost`).
-2. Find your SteamID64 at https://steamid.io.
-3. Set your Steam profile and game details to Public (Steam → Privacy → Game details).
-4. Open the extension's options, paste both in and click **Fetch library**.
+2. Set your Steam profile and game details to Public (Steam → Privacy → Game details).
+3. Click the toolbar icon and choose **Set up Steam library**.
+4. Paste your Steam profile link or SteamID64 and your key, then click **Fetch library**.
 
-Then open a Humble game bundle or Choice page. Anything you own gets badged.
-
-The library doesn't update on its own. After buying games, open the options, paste the key again and fetch. Pages you already have open pick up the new list straight away. If a fetch fails, the previous list is kept. The toolbar popup shows how many games are cached and when they were last fetched.
+Then open a Humble game bundle or Choice page. After buying new games, paste your key and fetch again.
 
 ## What it does and doesn't match
 
-The extension compares titles with your cached Steam library. It keeps edition and remaster names separate, so a differently labelled edition may go unmarked. A title match cannot confirm which DLC you own.
+- Works on game bundles and Humble Choice, not books or software.
+- Renamed games can still match on bundle pages.
+- If you own a different edition or remaster, it isn't marked.
+- Free games don't show as owned.
+- The extension can't tell which DLC you own.
 
-- Book and software bundles and playtests are ignored. Choice excludes games marked for other launchers unless Steam is also listed. If delivery details are unavailable, member cards are compared by title.
-- Free games aren't in the list Steam returns, so they never show as owned.
-- Names that are entirely non-Latin characters are skipped.
-- On ordinary bundle pages the extension doesn't check which platform each item is delivered on.
+## Missing an Owned badge?
+
+Fetch your library again if you bought the game recently. If it's still missing, [report it](https://github.com/Armadyl00/library-checker-for-humble-bundle/issues) with the bundle link and the game's title on Humble and Steam. Never share your API key.
 
 ## Privacy
 
-- The API key is never saved. It's sent to Steam over HTTPS for the fetch and the box is cleared afterwards. Keep it in a password manager. If you want to rotate it, revoke it at https://steamcommunity.com/dev/apikey and generate a new one.
-- Stored in the browser's local storage: your SteamID64, the game records Steam returned (app IDs, names, image references and playtime fields) and the time of the last fetch.
-- If Choice opens without game data, the extension can request Humble’s public Choice page once per visit. This request omits cookies and the referrer. Your Steam library stays in the browser.
-- No analytics and no remote code. Host permissions are `humblebundle.com` and `api.steampowered.com` only.
+Your API key is never saved. Your game list stays in your browser. On bundle pages, Steam is sent the bundle's game IDs to check renamed titles. No tracking.
 
-See [PRIVACY.md](PRIVACY.md) for the full policy.
+See [PRIVACY.md](PRIVACY.md) for the details.
 
 ## Installing from source
 
