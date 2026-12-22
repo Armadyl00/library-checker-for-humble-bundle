@@ -13,12 +13,23 @@ chrome.action.onClicked.addListener(() => {
   chrome.runtime.openOptionsPage();
 });
 
+function isBundleSender(sender) {
+  const origin = 'https://www.humblebundle.com';
+  if (sender.frameId !== 0 || !sender.url?.startsWith(origin + '/')) return false;
+  if (sender.origin !== undefined && sender.origin !== origin) return false;
+
+  // Chrome can keep the document's original URL after in-site navigation.
+  // Prefer the current tab, falling back only when its URL is unavailable.
+  const url = sender.tab?.url ?? sender.url;
+  return /^https:\/\/www\.humblebundle\.com\/games\/[a-z0-9_-]+\/?(?:[?#]|$)/i.test(url);
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return;
 
   let request;
   if (message?.type === 'getOwnedSet') request = getOwnedSet();
-  else if (message?.type === 'storeTitles' && sender.url?.startsWith('https://www.humblebundle.com/games/')) {
+  else if (message?.type === 'storeTitles' && isBundleSender(sender)) {
     request = storeTitles(message.ids);
   } else if (message?.type === 'refreshNow') request = refreshFromKey(message.apiKey, message.steamId);
   else return;

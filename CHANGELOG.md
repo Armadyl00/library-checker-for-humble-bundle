@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.6.1
+
+- Recognise renamed games when the Steam app ID is in your library and the English Steam Store title matches the bundle listing. This also works when you click through from Humble’s Games page in Chrome or Firefox.
+- Fetch your library again to include games Steam normally filters out. You can paste a numeric Steam profile link or SteamID64 and press Enter. Steam errors now include clearer guidance.
+- After a successful refresh, the extension keeps only your SteamID64, game names, available app IDs and refresh time. You can clear this local data in settings.
+- To verify renamed games, the extension sends public bundle app IDs to Steam together. Steam may infer which bundle you viewed. This lookup omits your API key, SteamID64, cookies and referrer. Firefox now declares website content and browsing activity.
+- When bundle details are missing, the extension can retrieve the public Humble page once per visit. Existing matches stay visible if either lookup fails.
+
+## v3.6.1-canary.4
+
+- Fix missing renamed-game badges in Chrome after clicking through from Humble’s Games page. The extension now checks the current tab URL even when Chrome reports the original page as the message source.
+
 ## v3.6.1-canary.3
 
 - Restore renamed-game badges when opening a bundle from Humble’s Games page without a reload.

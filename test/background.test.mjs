@@ -180,3 +180,37 @@ test('failed store requests return no extra matches and can retry', async () => 
   assert.equal(state.fetches.length, 2);
   assert.equal(state.timers.size, 0);
 });
+
+const humbleOrigin = 'https://www.humblebundle.com';
+const bundleUrl = humbleOrigin + '/games/example-2026?source=games';
+const storeMessage = { type: 'storeTitles', ids: [42] };
+
+test('Chrome can open a bundle from Games while the sender URL still points to Games', async () => {
+  const state = background();
+  await state.request(storeMessage, {
+    origin: humbleOrigin, url: humbleOrigin + '/games', tab: { url: bundleUrl }
+  });
+  assert.equal(state.fetches.length, 1);
+});
+
+test('a top-level bundle can use its own URL when tab URL and origin are absent', async () => {
+  const state = background({ firefox: true });
+  await state.request(storeMessage, { url: bundleUrl, tab: {} });
+  assert.equal(state.fetches.length, 1);
+});
+
+test('store verification rejects stale bundle senders, other origins and subframes', async () => {
+  const state = background();
+  for (const sender of [
+    { tab: { url: humbleOrigin + '/games' } },
+    { tab: { url: humbleOrigin + '/membership' } },
+    { tab: { url: 'https://other.example/games/test' } },
+    { url: 'https://www.humblebundle.com.example/games/test', tab: { url: bundleUrl } },
+    { origin: 'https://other.example', tab: { url: bundleUrl } },
+    { frameId: 1, tab: { url: bundleUrl } },
+    { id: 'another-extension', tab: { url: bundleUrl } }
+  ]) {
+    assert.equal(await state.request(storeMessage, sender), undefined);
+  }
+  assert.equal(state.fetches.length, 0);
+});
