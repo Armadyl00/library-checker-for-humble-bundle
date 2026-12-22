@@ -11,6 +11,10 @@
 - Skip unnamed entries in Steam's response instead of rejecting the whole library.
 - Show in settings that your Steam profile and game details must be Public.
 
+## v3.6.1-canary.8
+
+- Shorten the settings page and link the privacy policy at the bottom.
+
 ## v3.6.1-canary.7
 
 - Show in settings that your Steam profile and game details must be Public.
