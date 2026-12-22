@@ -93,10 +93,12 @@ async function refreshFromKey(apiKey, steamId, vanity) {
   if (Array.isArray(records) && records.length === 0) {
     return { error: 'empty', hint: 'Steam profile game details may not be set to Public' };
   }
-  if (!isValidGames(records)) return { error: 'invalid_response' };
+  // One entry without a name must not reject the rest of the library.
+  const named = Array.isArray(records) ? records.filter(game => isValidGames([game])) : [];
+  if (!named.length) return { error: 'invalid_response' };
 
   // Keep only matching data. Older, larger caches still work until the next refresh.
-  const games = records.map(({ appid, name }) =>
+  const games = named.map(({ appid, name }) =>
     Number.isSafeInteger(appid) && appid > 0 ? { appid, name } : { name });
   const fetchedAt = Date.now();
   const result = buildResult(games, fetchedAt);

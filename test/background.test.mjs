@@ -140,6 +140,16 @@ test('successful refresh discards playtime and image fields and keeps ID-less na
   assert.deepEqual(await state.request({ type: 'getOwnedSet' }), result);
 });
 
+test('unnamed Steam entries are skipped without losing the rest of the library', async () => {
+  const games = [{ appid: 1, name: 'Game' }, { appid: 2 }, { appid: 3, name: ' ' }, null, { appid: 4, name: 'New Game' }];
+  const state = background({ cache: oldCache, fetchImpl: async () => ({ ok: true, json: async () => ({ response: { games } }) }) });
+  const result = await state.request({ type: 'refreshNow', apiKey: 'key', steamId });
+  assert.deepEqual(result.owned, ['game', 'new game']);
+  assert.equal(result.gameCount, 2);
+  assert.deepEqual(state.storage.ownedGamesCache.games, [{ appid: 1, name: 'Game' }, { appid: 4, name: 'New Game' }]);
+  assert.deepEqual((await state.request({ type: 'getOwnedSet' })).owned, ['game', 'new game']);
+});
+
 test('Steam rate limits and outages do not prompt key replacement', async () => {
   for (const status of [429, 503]) {
     const state = background({ cache: oldCache, fetchImpl: async () => ({ ok: false, status }) });

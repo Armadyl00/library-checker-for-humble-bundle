@@ -8,6 +8,11 @@
 - After a successful refresh, the saved library contains only your SteamID64, game names, available app IDs and refresh time. You can clear this local data in settings.
 - To verify renamed games, the extension sends public bundle app IDs to Steam together. Steam may infer which bundle you viewed. This lookup omits your API key, SteamID64, cookies and referrer. Firefox now declares website content and browsing activity.
 - When bundle details are missing, the extension can retrieve the public Humble page once per visit. Existing matches stay visible if either lookup fails.
+- Skip unnamed entries in Steam's response instead of rejecting the whole library.
+
+## v3.6.1-canary.6
+
+- Skip unnamed entries in Steam's response instead of rejecting the whole library.
 
 ## v3.6.1-canary.5
 
