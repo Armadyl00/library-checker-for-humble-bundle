@@ -1,0 +1,31 @@
+name: Report a problem
+description: A missing or wrong Owned badge, or something else that isn't working.
+body:
+  - type: markdown
+    attributes:
+      value: If you bought the game recently, fetch your library again in the extension's settings first. Never post your Steam API key.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What went wrong?
+      description: Screenshots help.
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Humble page link
+      placeholder: https://www.humblebundle.com/games/...
+  - type: input
+    id: titles
+    attributes:
+      label: Game title
+      description: For a missing or wrong badge, give the title on Humble and the title in your Steam library.
+  - type: input
+    id: version
+    attributes:
+      label: Browser and extension version
+      description: The extension version is at the bottom of the toolbar popup.
+      placeholder: Firefox 140, extension 3.6.1
+    validations:
+      required: true

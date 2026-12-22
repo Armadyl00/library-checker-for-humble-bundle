@@ -20,6 +20,8 @@
     "web-ext": "10.8.0"
   },
   "overrides": {
+    "parse5": "8.1.1",
+    "semver": "7.8.6",
     "cheerio-select": {
       "css-what": "8.1.0"
     }

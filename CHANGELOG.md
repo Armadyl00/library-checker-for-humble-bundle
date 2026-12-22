@@ -9,6 +9,12 @@
 - To verify renamed games, the extension sends public bundle app IDs to Steam together. Steam may infer which bundle you viewed. This lookup omits your API key, SteamID64, cookies and referrer. Firefox now declares website content and browsing activity.
 - When bundle details are missing, the extension can retrieve the public Humble page once per visit. Existing matches stay visible if either lookup fails.
 - Skip unnamed entries in Steam's response instead of rejecting the whole library.
+- Show in settings that your Steam profile and game details must be Public.
+
+## v3.6.1-canary.7
+
+- Show in settings that your Steam profile and game details must be Public.
+- Refresh the README screenshots, add a problem report form and update the build tools.
 
 ## v3.6.1-canary.6
 

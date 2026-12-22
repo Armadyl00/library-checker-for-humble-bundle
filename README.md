@@ -8,11 +8,9 @@ Install from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/hu
 
 ## Screenshots
 
-These show Humble's old layout and will be redone once the redesign settles.
+<img src="docs/screenshots/bundle.jpg" alt="Humble bundle with a counter showing four of eight games owned and green Owned badges on two of the visible games" width="780">
 
-<img src="docs/screenshots/bundle-counter.png" alt="Bundle page counter showing seven of eight games owned" width="943">
-
-<img src="docs/screenshots/owned-badge.png" alt="Owned badges over Humble Bundle game tiles" width="949">
+<img src="docs/screenshots/settings.png" alt="Settings page with fields for a Steam profile link and Steam Web API key" width="640">
 
 ## Setup
 
