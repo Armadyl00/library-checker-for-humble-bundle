@@ -63,7 +63,7 @@ test('a rejected background message displays an error and restores controls', as
   await state.fetch();
   assert.equal(state.key.value, '');
   assert.equal(state.button.disabled, false);
-  assert.match(state.status.textContent, /Could not contact/);
+  assert.match(state.status.textContent, /Something went wrong/);
 });
 
 test('loading settings removes a legacy key and prefers the cached account ID', async t => {
@@ -153,13 +153,13 @@ test('vanity links drop tracking parameters and display the resolved SteamID64',
   assert.equal(state.key.value, '');
 });
 
-test('a failed account switch identifies the active library and keeps the retry', async t => {
+test('a failed account switch says the saved library is still used and keeps the retry', async t => {
   const previous = '76561198000000001';
   const storage = { ownedGamesCache: { steamId: previous, fetchedAt: Date.now(), games: [{ name: 'Test' }] } };
   const state = await options({ storage, sendMessage: async () => ({ error: 'fetch_failed', message: 'Denied.' }) });
   t.after(state.close);
   await state.fetch();
-  assert.match(state.status.textContent, /Denied.*76561198000000001 is still active/);
+  assert.match(state.status.textContent, /^Denied\. Still using your last saved library\.$/);
   assert.equal(state.document.getElementById('steam-id').value, steamId);
   assert.equal(state.key.value, '');
   assert.deepEqual(state.writes, []);

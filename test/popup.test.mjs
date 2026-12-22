@@ -32,7 +32,6 @@ test('toolbar popup shows an unconfigured cache and the installed version', t =>
 test('toolbar popup reads the shared library cache and refresh age', t => {
   const state = popup({ fetchedAt: Date.now() - 5 * 60000, games: [{ name: 'Game' }, { name: 'Other Game' }] });
   t.after(state.close);
-  assert.equal(state.document.getElementById('status').textContent, 'Loaded');
   assert.equal(state.document.querySelector('dl').hidden, false);
   assert.equal(state.document.getElementById('setup').hidden, true);
   assert.equal(state.document.getElementById('game-count').textContent, '2');

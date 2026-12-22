@@ -71,7 +71,7 @@ document.getElementById('library-form').addEventListener('submit', async event =
       ...account,
     });
     if (!response) {
-      await refreshFailed('No response from the background script. Try reloading the extension.');
+      await refreshFailed('Something went wrong. Try reloading the extension.');
       return;
     }
     if (response.error) {
@@ -85,7 +85,7 @@ document.getElementById('library-form').addEventListener('submit', async event =
       return;
     }
     if (!Array.isArray(response.owned)) {
-      await refreshFailed('Unexpected response from the background script. Try reloading the extension.');
+      await refreshFailed('Something went wrong. Try reloading the extension.');
       return;
     }
     const count = response.gameCount ?? response.owned.length;
@@ -93,7 +93,7 @@ document.getElementById('library-form').addEventListener('submit', async event =
     updateCacheInfo({ fetchedAt: response.fetchedAt }, count);
     showStatus(`Got ${gamesLabel(count)} from Steam. Open a Humble bundle or Choice to see your matches.`, 'ok');
   } catch {
-    await refreshFailed('Could not contact the background script. Try reloading the extension and fetching again.');
+    await refreshFailed('Something went wrong. Try reloading the extension.');
   } finally {
     clearKey();
     setBusy(false);
@@ -106,8 +106,7 @@ async function refreshFailed(message) {
     const { ownedGamesCache: cache } = await chrome.storage.local.get('ownedGamesCache');
     updateCacheInfo(cache);
     if (cache?.fetchedAt && cache.games?.length) {
-      const account = cache.steamId ? ` for SteamID64 ${cache.steamId}` : '';
-      message += ` Your saved library${account} is still active.`;
+      message += ' Still using your last saved library.';
     }
   } catch {
     // Keep the original error when storage is unavailable.

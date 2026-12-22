@@ -1,7 +1,6 @@
 'use strict';
 
 const versionEl = document.getElementById('version');
-const statusEl = document.getElementById('status');
 const gameCountEl = document.getElementById('game-count');
 const lastUpdatedEl = document.getElementById('last-updated');
 const openOptionsBtn = document.getElementById('open-options');
@@ -18,7 +17,6 @@ chrome.storage.local.get('ownedGamesCache', result => {
   }
 
   document.querySelector('dl').hidden = false;
-  statusEl.textContent = 'Loaded';
   gameCountEl.textContent = String(cache.games?.length ?? 0);
   lastUpdatedEl.textContent = formatCacheAge(cache.fetchedAt);
 });

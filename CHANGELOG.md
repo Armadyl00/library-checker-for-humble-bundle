@@ -2,14 +2,15 @@
 
 ## v3.6.1
 
-- Recognise renamed games when the Steam app ID is in your library and the English Steam Store title matches the bundle listing. This also works when you click through from Humble’s Games page in Chrome or Firefox.
-- Fetch your library again to include games Steam normally filters out. Paste a custom or numeric Steam profile link or SteamID64 and press Enter. Custom links use one extra Steam lookup. Failed refreshes identify the saved library still in use.
-- Start setup from the toolbar. A small spinner beside the bundle counter indicates a pending check. Public store results can be reused for up to 72 hours within a browser session.
-- After a successful refresh, the saved library contains only your SteamID64, game names, available app IDs and refresh time. You can clear this local data in settings.
-- To verify renamed games, the extension sends public bundle app IDs to Steam together. Steam may infer which bundle you viewed. This lookup omits your API key, SteamID64, cookies and referrer. Firefox now declares website content and browsing activity.
-- When bundle details are missing, the extension can retrieve the public Humble page once per visit. Existing matches stay visible if either lookup fails.
-- Skip unnamed entries in Steam's response instead of rejecting the whole library.
-- Show in settings that your Steam profile and game details must be Public.
+- Finds more games you own, including renamed ones. Fetch your library again to get them all.
+- Paste your Steam profile link instead of finding your SteamID64.
+- Clearer setup and error messages.
+- Clear your saved library from settings.
+- Steam now receives a bundle's game IDs to check renamed titles. Your key and SteamID64 aren't included.
+
+## v3.6.1-canary.9
+
+- Simplify the popup, error messages, README and release notes.
 
 ## v3.6.1-canary.8
 
