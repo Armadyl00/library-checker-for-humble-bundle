@@ -37,7 +37,8 @@ for (const firefox of [false, true]) {
     assert.equal(options.credentials, 'omit');
     assert.equal(options.redirect, 'error');
     assert.equal(options.referrerPolicy, 'no-referrer');
-    assert.equal(new URL(state.fetches[0].url).searchParams.get('key'), refresh.apiKey);
+    assert.equal(options.headers['x-webapi-key'], refresh.apiKey);
+    assert.equal(state.fetches[0].url.includes(refresh.apiKey), false);
     assert.equal(new URL(state.fetches[0].url).searchParams.get('skip_unvetted_apps'), 'false');
     assert.equal(state.timers.size, 0);
   });
@@ -108,11 +109,12 @@ test('empty normalized titles cannot become owned keys, but library counts remai
   assert.equal(response.gameCount, 2);
 });
 
-test('encodes user input as a parameter and validates the Steam ID', async () => {
+test('keeps key input out of URL parameters and validates the Steam ID', async () => {
   const state = background();
   await state.request({ ...refresh, apiKey: 'key&steamid=another' });
   const params = new URL(state.fetches[0].url).searchParams;
-  assert.equal(params.get('key'), 'key&steamid=another');
+  assert.equal(params.has('key'), false);
+  assert.equal(state.fetches[0].options.headers['x-webapi-key'], 'key&steamid=another');
   assert.equal(params.get('steamid'), steamId);
   assert.equal((await state.request({ ...refresh, steamId: 'invalid' })).error, 'missing_params');
   assert.equal(state.fetches.length, 1);
@@ -136,13 +138,14 @@ test('successful refresh discards playtime and image fields and keeps ID-less na
     ({ ok: true, json: async () => ({ response: { games } }) }) });
   const result = await state.request(refresh);
   assert.equal(result.gameCount, 2);
+  assert.deepEqual(result.titlesWithoutIds, ['other']);
   assert.deepEqual(state.storage.ownedGamesCache.games, [{ appid: 42, name: 'Test' }, { name: 'Other' }]);
   assert.deepEqual(await state.request({ type: 'getOwnedSet' }), result);
 });
 
 test('unnamed Steam entries are skipped without losing the rest of the library', async () => {
-  const games = [{ appid: 1, name: 'Game' }, { appid: 2 }, { appid: 3, name: ' ' }, null, { appid: 4, name: 'New Game' }];
-  const state = background({ cache: oldCache, fetchImpl: async () => ({ ok: true, json: async () => ({ response: { games } }) }) });
+  const games = [{ appid: 1, name: 'Game' }, { appid: 2 }, { appid: 3, name: ' ' }, { appid: 4, name: 'New Game' }];
+  const state = background({ cache: oldCache, fetchImpl: async () => ({ ok: true, json: async () => ({ response: { game_count: 4, games } }) }) });
   const result = await state.request({ type: 'refreshNow', apiKey: 'key', steamId });
   assert.deepEqual(result.owned, ['game', 'new game']);
   assert.equal(result.gameCount, 2);
@@ -233,6 +236,10 @@ test('a custom profile resolves once and stores only the numeric ID', async () =
   const result = await state.request({ type: 'refreshNow', vanity: 'Sample-Profile', apiKey: refresh.apiKey });
   assert.equal(result.steamId, steamId);
   assert.equal(state.fetches.length, 2);
+  for (const { url, options } of state.fetches) {
+    assert.equal(url.includes(refresh.apiKey), false);
+    assert.equal(options.headers['x-webapi-key'], refresh.apiKey);
+  }
   const [profile, library] = state.fetches.map(r => new URL(r.url));
   assert.equal(profile.pathname, '/ISteamUser/ResolveVanityURL/v1/');
   assert.equal(profile.searchParams.get('vanityurl'), 'Sample-Profile');
@@ -278,4 +285,42 @@ test('session results survive worker restarts, expire in three days and stay bou
   assert.equal(next.fetches.length, 1);
   for (let id = 1; id <= 36; id++) await next.request({ type: 'storeTitles', ids: [id] });
   assert.equal(Object.keys(session).length, 32);
+});
+
+test('incomplete or corrupt responses preserve the last good account and library', async () => {
+  const game = { name: 'Scorn', appid: 698670 };
+  for (const response of [undefined, { game_count: 4, games: [game] }, { games: [{ name: '™' }] },
+    ...[null, 42, {}, { name: 3 }, { name: 'Bad', appid: -1 }].map(bad => ({ games: [game, bad] }))]) {
+    const state = background({ cache: oldCache, fetchImpl: async () => ({ ok: true, json: async () => ({ response }) }) });
+    assert.equal((await state.request(refresh)).error, 'invalid_response');
+    assert.deepEqual(state.storage.ownedGamesCache, oldCache);
+    assert.equal(state.writes.length, 0);
+  }
+});
+
+test('a later clear or refresh wins over a slow settings tab', async () => {
+  for (const clear of [true, false]) {
+    let finish;
+    const success = { ok: true, json: async () => ({ response: { games: [{ name: 'Test' }] } }) };
+    const state = background({ cache: oldCache, fetchImpl: () =>
+      finish ? success : new Promise(resolve => { finish = resolve; }) });
+    Object.assign(state.storage, { steamId, steamApiKey: 'legacy', other: 1 });
+    const slow = state.request(refresh);
+    const other = '76561198000000001';
+    if (clear) assert.equal((await state.request({ type: 'clearLibrary' })).cleared, true);
+    else await state.request({ ...refresh, steamId: other });
+    finish(success);
+    assert.equal((await slow).error, 'superseded');
+    if (clear) assert.deepEqual(state.storage, { other: 1 });
+    else assert.equal(state.storage.ownedGamesCache.steamId, other);
+  }
+});
+
+test('Humble content scripts cannot clear or refresh a saved library', async () => {
+  const state = background({ cache: oldCache });
+  for (const message of [refresh, { type: 'clearLibrary' }]) {
+    assert.equal(await state.request(message, { url: bundleUrl }), undefined);
+  }
+  assert.deepEqual(state.storage.ownedGamesCache, oldCache);
+  assert.equal(state.fetches.length, 0);
 });

@@ -2,7 +2,7 @@
   'use strict';
 
   let ownedSet = null;
-  const verifiedImages = new Map();
+  const verifiedCards = new Map();
   let verifying = false;
   let mutationObserver = null;
   let tagTimer = null;
@@ -70,7 +70,7 @@
         document.getElementById('hbo-counter')?.setAttribute('aria-busy', 'true');
       }, 250);
       try {
-        await verifyStoreTitles(version, url, new Set(response.appIds));
+        await verifyStoreTitles(version, url, new Set(response.appIds), new Set(response.titlesWithoutIds));
       } finally {
         clearTimeout(timer);
         if (version === initVersion) {
@@ -130,7 +130,7 @@
     for (const { cardEl, titleText } of tiles) {
       titles.add(titleText);
       const norm = normalizeTitle(titleText);
-      if (norm && (ownedSet.has(norm) || verifiedCard(cardEl, titleText))) {
+      if (norm && (verifiedCard(cardEl, titleText) ?? ownedSet.has(norm))) {
         ownedTitles.add(titleText);
         if (!cardEl) continue;
         ownedCards.add(cardEl);
@@ -220,16 +220,16 @@
   // A Steam ID alone can refer to the base game of a paid edition.
   // Keep extra matches tied to both the exact listing and its thumbnail.
   function verifiedCard(card, title) {
-    const image = verifiedImages.get(title);
-    if (!image || !card) return false;
+    const match = verifiedCards.get(title);
+    if (!match || !card) return;
     const src = card.querySelector('img[alt]')?.getAttribute('src');
-    if (!src) return false;
+    if (!src) return;
     try {
       const url = new URL(src, location.href);
       const original = url.pathname === '/_next/image' ? url.searchParams.get('url') : url.href;
-      return getUrlPath(original) === image;
+      if (getUrlPath(original) === match.image) return match.owned;
     } catch {
-      return false;
+      // An unknown thumbnail leaves normal title matching unchanged.
     }
   }
 
@@ -268,7 +268,7 @@
     return null;
   }
 
-  async function verifyStoreTitles(version, url, ownedIds) {
+  async function verifyStoreTitles(version, url, ownedIds, titlesWithoutIds) {
     const slug = location.pathname.match(/^\/games\/([a-z0-9_-]+)\/?$/i)?.[1];
     if (!slug) return;
     let page = readBundlePage(Array.from(document.querySelectorAll('script:not([src])'), s => s.textContent), slug);
@@ -308,14 +308,19 @@
       if (version !== initVersion || location.href !== url || !Array.isArray(entries)) return;
       const titles = new Map(entries);
       for (const [title, item] of products) {
-        if (!item || !ownedIds.has(item.steamAppId)) continue;
+        if (!item) continue;
         const name = titles.get(item.steamAppId);
         const image = getUrlPath(item.thumbnailImageUrl);
         if (name && image && name.trim().toLowerCase() === title.toLowerCase()) {
-          verifiedImages.set(title, image);
+          const owned = ownedIds.has(item.steamAppId);
+          // A namesake with a different app ID is not this listing. Older
+          // records without IDs cannot rule it out, so keep their title match.
+          if (owned || !titlesWithoutIds.has(normalizeTitle(title))) {
+            verifiedCards.set(title, { image, owned });
+          }
         }
       }
-      if (verifiedImages.size) tagPage();
+      if (verifiedCards.size) tagPage();
     } catch {
       // The normal library badges already work without the store.
     }
@@ -960,7 +965,7 @@
 
   function reloadLibrary() {
     ownedSet = null;
-    verifiedImages.clear();
+    verifiedCards.clear();
     verifying = false;
     clearTimeout(tagTimer);
     tagTimer = null;
