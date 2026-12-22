@@ -218,13 +218,53 @@
     }
   }
 
-  async function verifyStoreTitles(version, url, ownedIds) {
-    const stream = nextStream(Array.from(document.querySelectorAll('script:not([src])'), s => s.textContent));
+  let bundleRequest = null;
+
+  function publicPageScripts(html) {
+    const scripts = html.matchAll(/<script\b[^>]*>([^<]*?__next_f\.push\(\[1,[\s\S]*?)<\/script>/gi);
+    return Array.from(scripts, match => match[1]);
+  }
+
+  function readBundlePage(scripts, slug) {
+    const stream = nextStream(scripts);
     const marker = '"bundlePage":';
     const at = stream.indexOf(marker);
-    if (at === -1) return;
+    if (at === -1) return null;
     const page = parseJsonAt(stream, at + marker.length);
-    if (!page?.slug || location.pathname !== '/games/' + page.slug || !Array.isArray(page.tiers)) return;
+    return page?.slug === slug && Array.isArray(page.tiers) ? page : null;
+  }
+
+  // In-site navigation can leave the previous page's scripts in the document.
+  // Share a single public lookup across library updates during this visit.
+  async function fetchBundlePage(slug, controller) {
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch('https://www.humblebundle.com/games/' + slug, {
+        credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: controller.signal
+      });
+      if (!response.ok) return null;
+      const html = await response.text();
+      if (!controller.signal.aborted) return readBundlePage(publicPageScripts(html), slug);
+    } catch {
+      // Existing title matches stay visible even if Humble is offline.
+    } finally {
+      clearTimeout(timeout);
+    }
+    return null;
+  }
+
+  async function verifyStoreTitles(version, url, ownedIds) {
+    const slug = location.pathname.match(/^\/games\/([a-z0-9_-]+)\/?$/i)?.[1];
+    if (!slug) return;
+    let page = readBundlePage(Array.from(document.querySelectorAll('script:not([src])'), s => s.textContent), slug);
+    if (!page && typeof fetch === 'function') {
+      if (!bundleRequest) {
+        const controller = new AbortController();
+        bundleRequest = { slug, controller, result: fetchBundlePage(slug, controller) };
+      }
+      page = await bundleRequest.result;
+    }
+    if (!page || version !== initVersion || location.href !== url) return;
 
     const products = new Map();
     const ids = new Set();
@@ -463,8 +503,7 @@
       // Read only the serialized chunks. Never render or execute fetched HTML.
       const html = await response.text();
       if (controller.signal.aborted || location.href !== url || nextChoiceProducts) return;
-      const scripts = html.matchAll(/<script\b[^>]*>([^<]*?__next_f\.push\(\[1,[\s\S]*?)<\/script>/gi);
-      const products = readNextChoiceProducts(Array.from(scripts, match => match[1]));
+      const products = readNextChoiceProducts(publicPageScripts(html));
       if (products.length) nextChoiceProducts = products;
     } catch {
       if (!controller.signal.aborted) console.warn('[Humble Owned Overlay] Could not load the Choice lineup.');
@@ -917,6 +956,10 @@
 
   function checkNavigation() {
     if (location.href !== lastUrl || (observedBody && observedBody !== document.body)) {
+      if (bundleRequest && location.pathname.replace(/\/$/, '') !== '/games/' + bundleRequest.slug) {
+        bundleRequest.controller.abort();
+        bundleRequest = null;
+      }
       choiceRequest?.abort();
       choiceRequest = null;
       waitingForLineup = false;

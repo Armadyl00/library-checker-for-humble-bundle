@@ -6,6 +6,8 @@ Numeric profile links are converted to SteamID64 locally. Successful refreshes s
 
 On Humble game bundle pages, the extension can request English store names from Steam using the public Steam app IDs listed in the bundle. It sends the same batch regardless of which games match. It omits the API key, SteamID64, cookies, page URL and referrer. Steam receives your IP address and may infer which bundle you viewed from the IDs. The browser compares titles and ownership locally. The extension reuses public store results from memory for up to 30 minutes. No Humble page data is sent to the developer.
 
+If bundle data is missing or stale, the extension may request the current public game bundle page once per visit. It sends no cookies, referrer, query parameters or Steam data to Humble.
+
 If the Choice page lacks game data, the extension may request https://www.humblebundle.com/membership once per visit to read the public lineup. It omits cookies and the referrer and sends no Steam information. Humble receives standard network information such as the IP address. The lineup is kept in memory for the current page.
 
 No data is sold or used for advertising.

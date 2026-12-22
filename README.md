@@ -43,6 +43,7 @@ Open the toolbar icon to check when your library was last fetched. If you bought
 - The API key is never saved. It's sent to Steam over HTTPS for the fetch and the box is cleared afterwards. Keep it in a password manager. If you want to rotate it, revoke it at https://steamcommunity.com/dev/apikey and generate a new one.
 - Stored in the browser's local storage: your SteamID64, game names, available app IDs and the last fetch time. A successful refresh replaces older records that may contain playtime or image details. Use **Clear saved library** in settings to remove the local copy.
 - For the extra title check, Steam receives the bundle’s public Steam app IDs together. This can reveal the bundle being viewed. The request omits your API key, SteamID64, cookies, referrer and ownership results.
+- If bundle data is missing or stale, the extension may request the current public game bundle page once per visit. It sends no cookies, referrer, query parameters or Steam data to Humble.
 - If Choice opens without game data, the extension can request Humble’s public Choice page once per visit. This request omits cookies and the referrer. Your Steam library stays in the browser.
 - No analytics and no remote code. Host permissions are `humblebundle.com` and `api.steampowered.com` only.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.6.1-canary.3
+
+- Restore renamed-game badges when opening a bundle from Humble’s Games page without a reload.
+- If the listing data is missing or stale, retrieve the public bundle once per visit. Existing matches stay visible while the check runs.
+
 ## v3.6.1-canary.2
 
 - Check renamed games against English Steam Store titles on Humble game bundles. The extra match requires both the owned Steam app ID and the matching store title.
