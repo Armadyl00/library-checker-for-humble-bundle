@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.6.2
+
+- An incomplete reply from Steam no longer replaces your saved library.
+- Different games with the same name are no longer mixed up on bundle pages.
+- Clearing your library can no longer be undone by a fetch that's still running.
+- Your API key is no longer part of the web address sent to Steam.
+
 ## v3.6.1
 
 - Finds more games you own, including renamed ones. Fetch your library again to get them all.

@@ -3,6 +3,7 @@ if (typeof importScripts === 'function') importScripts('lib/normalize.js');
 
 const CACHE_KEY = 'ownedGamesCache';
 const FETCH_TIMEOUT_MS = 20000;
+let libraryGeneration = 0;
 
 // Scrub any legacy API key on install/update (v1.0.0 used to persist it).
 chrome.runtime.onInstalled.addListener(() => {
@@ -31,8 +32,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'getOwnedSet') request = getOwnedSet();
   else if (message?.type === 'storeTitles' && isBundleSender(sender)) {
     request = storeTitles(message.ids);
-  } else if (message?.type === 'refreshNow') request = refreshFromKey(message.apiKey, message.steamId, message.vanity);
-  else return;
+  } else {
+    if (sender.url?.split(/[?#]/)[0] !== chrome.runtime.getURL('options.html')) return;
+    if (message?.type === 'clearLibrary') request = clearLibrary();
+    else if (message?.type === 'refreshNow') request = refreshFromKey(message.apiKey, message.steamId, message.vanity);
+    else return;
+  }
 
   request.then(sendResponse, () => sendResponse({
     error: 'storage_failed',
@@ -49,6 +54,12 @@ async function getOwnedSet() {
   return buildResult(cache.games, cache.fetchedAt);
 }
 
+async function clearLibrary() {
+  ++libraryGeneration;
+  await chrome.storage.local.remove(['steamId', CACHE_KEY, 'steamApiKey']);
+  return { cleared: true };
+}
+
 async function refreshFromKey(apiKey, steamId, vanity) {
   const useVanity = typeof vanity === 'string' && /^[a-z0-9_-]{2,64}$/i.test(vanity);
   const useId = typeof steamId === 'string' && /^\d{17}$/.test(steamId);
@@ -56,9 +67,11 @@ async function refreshFromKey(apiKey, steamId, vanity) {
     return { error: 'missing_params' };
   }
 
+  const generation = ++libraryGeneration;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   const options = {
+    headers: { 'x-webapi-key': apiKey },
     signal: controller.signal, cache: 'no-store', credentials: 'omit',
     redirect: 'error', referrerPolicy: 'no-referrer'
   };
@@ -66,7 +79,7 @@ async function refreshFromKey(apiKey, steamId, vanity) {
   let data;
   try {
     if (useVanity) {
-      const query = new URLSearchParams({ key: apiKey, vanityurl: vanity, url_type: '1' });
+      const query = new URLSearchParams({ vanityurl: vanity, url_type: '1' });
       const lookup = await fetch(`https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/?${query}`, options);
       if (!lookup.ok) return steamError(lookup.status);
       const profile = (await lookup.json())?.response;
@@ -75,7 +88,7 @@ async function refreshFromKey(apiKey, steamId, vanity) {
       }
       steamId = profile.steamid;
     }
-    const params = new URLSearchParams({ key: apiKey, steamid: steamId, include_appinfo: '1', skip_unvetted_apps: 'false', format: 'json' });
+    const params = new URLSearchParams({ steamid: steamId, include_appinfo: '1', skip_unvetted_apps: 'false', format: 'json' });
     const res = await fetch(`https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?${params}`, options);
     if (!res.ok) return steamError(res.status);
     data = await res.json();
@@ -88,21 +101,36 @@ async function refreshFromKey(apiKey, steamId, vanity) {
     clearTimeout(timeout);
   }
 
-  const records = data?.response?.games ?? [];
-
-  if (Array.isArray(records) && records.length === 0) {
+  const response = data?.response;
+  if (!response || typeof response !== 'object' || Array.isArray(response)) return { error: 'invalid_response' };
+  const { games: records = [], game_count } = response;
+  // Steam counts unnamed games too. Check completeness before skipping them.
+  if (!Array.isArray(records) || (game_count !== undefined && game_count !== records.length)) {
+    return { error: 'invalid_response' };
+  }
+  if (!records.length) {
     return { error: 'empty', hint: 'Steam profile game details may not be set to Public' };
   }
-  // One entry without a name must not reject the rest of the library.
-  const named = Array.isArray(records) ? records.filter(game => isValidGames([game])) : [];
-  if (!named.length) return { error: 'invalid_response' };
 
-  // Keep only matching data. Older, larger caches still work until the next refresh.
-  const games = named.map(({ appid, name }) =>
-    Number.isSafeInteger(appid) && appid > 0 ? { appid, name } : { name });
+  const games = [];
+  for (const record of records) {
+    const { appid, name } = record ?? {};
+    if ((appid !== undefined && !validAppId(appid)) || (name !== undefined && typeof name !== 'string')) {
+      return { error: 'invalid_response' };
+    }
+    if (!name?.trim()) {
+      if (!validAppId(appid)) return { error: 'invalid_response' };
+      continue;
+    }
+    games.push(appid ? { appid, name } : { name });
+  }
   const fetchedAt = Date.now();
   const result = buildResult(games, fetchedAt);
 
+  if (!result.owned.length && !result.appIds.length) return { error: 'invalid_response' };
+
+  // Another settings tab may have cleared or replaced the library mid-fetch.
+  if (generation !== libraryGeneration) return { error: 'superseded' };
   // Save the successful account and library together. Never persist the key.
   await chrome.storage.local.set({
     steamId,
@@ -119,10 +147,19 @@ function steamError(status) {
   return { error: 'fetch_failed', message };
 }
 
+function validAppId(id) {
+  return Number.isSafeInteger(id) && id > 0;
+}
+
 function buildResult(games, fetchedAt) {
-  const owned = games.map(g => normalizeTitle(g.name)).filter(Boolean);
-  const appIds = games.map(g => g.appid).filter(id => Number.isSafeInteger(id) && id > 0);
-  return { owned, appIds, fetchedAt, gameCount: games.length };
+  const owned = [], appIds = [], titlesWithoutIds = [];
+  for (const { name, appid } of games) {
+    const title = normalizeTitle(name);
+    if (title) owned.push(title);
+    if (validAppId(appid)) appIds.push(appid);
+    else if (title) titlesWithoutIds.push(title);
+  }
+  return { owned, appIds, titlesWithoutIds, fetchedAt, gameCount: games.length };
 }
 
 function isValidGames(games) {

@@ -507,3 +507,13 @@ test('slow verification marks the counter busy without changing its wording and 
   assert.equal(counter.hasAttribute('aria-busy'), false);
   assert.equal(counter.textContent, text);
 });
+
+test('verified namesakes require the right app ID unless a matching record lacks one', async t => {
+  for (const [appIds, titlesWithoutIds, expected] of [[[99], [], 0], [[99], ['original'], 1], [[4], [], 1]]) {
+    const state = await content({ html: storeBundle(), sendMessage: async message =>
+      message.type === 'getOwnedSet' ? { owned: ['original'], appIds, titlesWithoutIds } : [[4, 'Original']] });
+    t.after(state.close);
+    assert.equal(state.document.querySelectorAll('.hbo-badge').length, expected);
+    assert.ok(state.document.querySelector('#hbo-counter').textContent.includes(expected + ' / 5'));
+  }
+});

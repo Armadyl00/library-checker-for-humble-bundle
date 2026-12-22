@@ -12,6 +12,7 @@ export function background({ cache, session = {}, firefox = false, fetchImpl, re
   const chrome = {
     runtime: {
       id: 'test-extension',
+      getURL: path => 'chrome-extension://test-extension/' + path,
       onMessage: { addListener(fn) { listener = fn; } },
       onInstalled: { addListener(fn) { installed = fn; } },
       openOptionsPage: async () => { state.optionsOpened = true; },
@@ -28,7 +29,7 @@ export function background({ cache, session = {}, firefox = false, fetchImpl, re
         state.writes.push(structuredClone(value));
         Object.assign(state.storage, structuredClone(value));
       },
-      async remove(key) { delete state.storage[key]; },
+      async remove(keys) { for (const key of [keys].flat()) delete state.storage[key]; },
     } },
   };
   const context = vm.createContext({
@@ -44,7 +45,9 @@ export function background({ cache, session = {}, firefox = false, fetchImpl, re
   else vm.runInContext(source('lib/normalize.js'), context);
   vm.runInContext(source('background.js'), context);
   state.request = (message, sender = {}) => new Promise(resolve => {
-    const source = { id: chrome.runtime.id, frameId: 0, url: 'https://www.humblebundle.com/games/test', ...sender };
+    const url = ['refreshNow', 'clearLibrary'].includes(message.type)
+      ? chrome.runtime.getURL('options.html') : 'https://www.humblebundle.com/games/test';
+    const source = { id: chrome.runtime.id, frameId: 0, url, ...sender };
     state.listenerResult = listener(message, source, response => resolve(JSON.parse(JSON.stringify(response))));
     if (state.listenerResult !== true) resolve(undefined);
   });

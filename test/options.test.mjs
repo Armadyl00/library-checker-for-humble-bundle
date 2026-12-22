@@ -112,15 +112,22 @@ test('invalid, incomplete and unrelated URLs stay local', async t => {
     `https://other.example/profiles/${steamId}`, `steamcommunity.com/profiles/${steamId}9`]) {
     state.document.getElementById('steam-id').value = value;
     state.key.value = 'test';
+    state.document.getElementById('toggle-key').click();
     state.button.click();
+    assert.equal(state.key.value, '');
+    assert.equal(state.key.type, 'password');
     assert.match(state.status.textContent, /SteamID64/);
   }
   assert.equal(calls, 0);
 });
 
-test('clearing library removes only local account and library data', async t => {
+test('clearing library waits for the background to confirm removal', async t => {
   const storage = { steamId, ownedGamesCache: { steamId, fetchedAt: 1, games: [] }, other: 1 };
-  const state = await options({ storage });
+  let message;
+  const state = await options({ storage, sendMessage: async request => {
+    message = request;
+    return { cleared: true };
+  } });
   t.after(state.close);
   const section = state.document.getElementById('clear-section');
   assert.equal(section.hidden, false);
@@ -129,7 +136,7 @@ test('clearing library removes only local account and library data', async t => 
   state.key.value = 'test';
   state.document.getElementById('clear-library').click();
   await flush();
-  assert.deepEqual(storage, { other: 1 });
+  assert.equal(message.type, 'clearLibrary');
   assert.equal(section.hidden, true);
   assert.equal(state.key.value, '');
   assert.equal(state.document.getElementById('steam-id').value, '');

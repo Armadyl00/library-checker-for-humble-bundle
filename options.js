@@ -51,12 +51,14 @@ document.getElementById('library-form').addEventListener('submit', async event =
   const profile = steamIdInput.value.trim();
 
   if (!apiKey || !profile) {
+    clearKey();
     showStatus('Both fields are required.', 'err');
     return;
   }
 
   const account = readProfile(profile);
   if (!account) {
+    clearKey();
     showStatus('Enter your 17-digit SteamID64 or a Steam profile link with /profiles/ or /id/.', 'err');
     return;
   }
@@ -72,6 +74,11 @@ document.getElementById('library-form').addEventListener('submit', async event =
     });
     if (!response) {
       await refreshFailed('Something went wrong. Try reloading the extension.');
+      return;
+    }
+    if (response.error === 'superseded') {
+      showStatus('', '');
+      await loadSettings();
       return;
     }
     if (response.error) {
@@ -129,7 +136,8 @@ function clearKey() {
 clearBtn.addEventListener('click', async () => {
   setBusy(true);
   try {
-    await chrome.storage.local.remove(['steamId', 'ownedGamesCache', 'steamApiKey']);
+    const result = await chrome.runtime.sendMessage({ type: 'clearLibrary' });
+    if (!result?.cleared) throw new Error('Clear failed');
     steamIdInput.value = '';
     clearKey();
     updateCacheInfo(null);
