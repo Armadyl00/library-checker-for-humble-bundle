@@ -3,6 +3,7 @@
 
   let ownedSet = null;
   const verifiedImages = new Map();
+  let verifying = false;
   let mutationObserver = null;
   let tagTimer = null;
   let lastUrl = location.href;
@@ -62,7 +63,21 @@
     tagPage();
     startMutationObserver();
     if (pageKind === 'bundle' && response.appIds?.length && isNextLayout()) {
-      verifyStoreTitles(version, url, new Set(response.appIds));
+      // Avoid flashing a spinner for fast, cached checks.
+      const timer = setTimeout(() => {
+        if (version !== initVersion || location.href !== url) return;
+        verifying = true;
+        document.getElementById('hbo-counter')?.setAttribute('aria-busy', 'true');
+      }, 250);
+      try {
+        await verifyStoreTitles(version, url, new Set(response.appIds));
+      } finally {
+        clearTimeout(timer);
+        if (version === initVersion) {
+          verifying = false;
+          document.getElementById('hbo-counter')?.removeAttribute('aria-busy');
+        }
+      }
     }
   }
 
@@ -702,6 +717,7 @@
     if (!counter) {
       counter = document.createElement('div');
       counter.id = 'hbo-counter';
+      if (verifying) counter.setAttribute('aria-busy', 'true');
     }
 
     counter.classList.toggle('hbo-choice-counter', pageKind === 'choice');
@@ -945,6 +961,7 @@
   function reloadLibrary() {
     ownedSet = null;
     verifiedImages.clear();
+    verifying = false;
     clearTimeout(tagTimer);
     tagTimer = null;
     cachedIntro = null;

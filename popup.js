@@ -12,12 +12,12 @@ chrome.storage.local.get('ownedGamesCache', result => {
   const cache = result.ownedGamesCache;
 
   if (!cache?.fetchedAt) {
-    statusEl.textContent = 'Not loaded';
-    gameCountEl.textContent = '-';
-    lastUpdatedEl.textContent = '-';
+    document.getElementById('setup').hidden = false;
+    openOptionsBtn.textContent = 'Set up Steam library';
     return;
   }
 
+  document.querySelector('dl').hidden = false;
   statusEl.textContent = 'Loaded';
   gameCountEl.textContent = String(cache.games?.length ?? 0);
   lastUpdatedEl.textContent = formatCacheAge(cache.fetchedAt);

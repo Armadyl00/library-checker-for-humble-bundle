@@ -3,10 +3,19 @@
 ## v3.6.1
 
 - Recognise renamed games when the Steam app ID is in your library and the English Steam Store title matches the bundle listing. This also works when you click through from Humble’s Games page in Chrome or Firefox.
-- Fetch your library again to include games Steam normally filters out. You can paste a numeric Steam profile link or SteamID64 and press Enter. Steam errors now include clearer guidance.
-- After a successful refresh, the extension keeps only your SteamID64, game names, available app IDs and refresh time. You can clear this local data in settings.
+- Fetch your library again to include games Steam normally filters out. Paste a custom or numeric Steam profile link or SteamID64 and press Enter. Custom links use one extra Steam lookup. Failed refreshes identify the saved library still in use.
+- Start setup from the toolbar. A small spinner beside the bundle counter indicates a pending check. Public store results can be reused for up to 72 hours within a browser session.
+- After a successful refresh, the saved library contains only your SteamID64, game names, available app IDs and refresh time. You can clear this local data in settings.
 - To verify renamed games, the extension sends public bundle app IDs to Steam together. Steam may infer which bundle you viewed. This lookup omits your API key, SteamID64, cookies and referrer. Firefox now declares website content and browsing activity.
 - When bundle details are missing, the extension can retrieve the public Humble page once per visit. Existing matches stay visible if either lookup fails.
+
+## v3.6.1-canary.5
+
+- Show a small spinner during slow title checks without changing the counter text.
+- Identify the active saved library after a failed refresh.
+- Offer a setup button the first time you open the toolbar panel.
+- Reuse public store results for up to 72 hours within a browser session.
+- Accept custom Steam profile links alongside numeric links and SteamID64. Steam resolves the profile name once, then the extension saves the numeric ID after a successful fetch.
 
 ## v3.6.1-canary.4
 

@@ -493,3 +493,17 @@ test('a timed-out bundle lookup keeps the original badge and ignores late HTML',
   assert.equal(state.requests, 1);
   assert.match(state.document.querySelector('#hbo-counter').textContent, /1 \/ 5/);
 });
+
+test('slow verification marks the counter busy without changing its wording and clears on failure', async t => {
+  let finish;
+  const state = await content({ html: storeBundle(), sendMessage: async message =>
+    message.type === 'getOwnedSet' ? { owned: ['original'], appIds: [1] } : new Promise(resolve => { finish = resolve; }) });
+  t.after(state.close);
+  const counter = state.document.getElementById('hbo-counter');
+  assert.equal(counter.getAttribute('aria-busy'), 'true');
+  const text = counter.textContent;
+  finish([]);
+  await state.settle();
+  assert.equal(counter.hasAttribute('aria-busy'), false);
+  assert.equal(counter.textContent, text);
+});

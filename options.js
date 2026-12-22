@@ -36,10 +36,12 @@ toggleKeyBtn.addEventListener('click', () => {
 });
 
 // ── Fetch library ────────────────────────────────────────────────────────────
-function readSteamId(value) {
-  if (/^\d{17}$/.test(value)) return value;
+function readProfile(value) {
+  if (/^\d{17}$/.test(value)) return { steamId: value };
   const profile = /^(?:https?:\/\/)?(?:www\.)?steamcommunity\.com\/profiles\/(\d{17})\/?(?:[?#].*)?$/i.exec(value);
-  return profile?.[1];
+  if (profile) return { steamId: profile[1] };
+  const custom = /^(?:https?:\/\/)?(?:www\.)?steamcommunity\.com\/id\/([a-z0-9_-]{2,64})\/?(?:[?#].*)?$/i.exec(value);
+  if (custom) return { vanity: custom[1] };
 }
 
 document.getElementById('library-form').addEventListener('submit', async event => {
@@ -53,9 +55,9 @@ document.getElementById('library-form').addEventListener('submit', async event =
     return;
   }
 
-  const steamId = readSteamId(profile);
-  if (!steamId) {
-    showStatus('Enter your 17-digit SteamID64 or a steamcommunity.com/profiles/ link. For a custom /id/ link, use steamid.io to find your number.', 'err');
+  const account = readProfile(profile);
+  if (!account) {
+    showStatus('Enter your 17-digit SteamID64 or a Steam profile link with /profiles/ or /id/.', 'err');
     return;
   }
 
@@ -66,32 +68,32 @@ document.getElementById('library-form').addEventListener('submit', async event =
     const response = await chrome.runtime.sendMessage({
       type: 'refreshNow',
       apiKey,
-      steamId,
+      ...account,
     });
     if (!response) {
-      showStatus('No response from the background script. Try reloading the extension.', 'err');
+      await refreshFailed('No response from the background script. Try reloading the extension.');
       return;
     }
     if (response.error) {
       const messages = {
-        missing_params: 'Enter an API key and a valid 17-digit SteamID64.',
+        missing_params: 'Enter your Steam profile link or SteamID64 and API key.',
         empty: `Steam returned an empty library. ${response.hint || 'Check your profile privacy settings.'}`,
-        invalid_response: 'Steam returned an unexpected library format. Your previous library has been kept.',
+        invalid_response: 'Steam returned an unexpected library format.',
         invalid_cache: 'The saved library could not be read. Fetch your library again.',
       };
-      showStatus(messages[response.error] || response.message || 'Could not refresh your library. Try again.', 'err');
+      await refreshFailed(messages[response.error] || response.message || 'Could not refresh your library. Try again.');
       return;
     }
     if (!Array.isArray(response.owned)) {
-      showStatus('Unexpected response from the background script. Try reloading the extension.', 'err');
+      await refreshFailed('Unexpected response from the background script. Try reloading the extension.');
       return;
     }
     const count = response.gameCount ?? response.owned.length;
-    steamIdInput.value = steamId;
+    steamIdInput.value = account.steamId || response.steamId;
     updateCacheInfo({ fetchedAt: response.fetchedAt }, count);
     showStatus(`Got ${gamesLabel(count)} from Steam. Open a Humble bundle or Choice to see your matches.`, 'ok');
   } catch {
-    showStatus('Could not contact the background script. Try reloading the extension and fetching again.', 'err');
+    await refreshFailed('Could not contact the background script. Try reloading the extension and fetching again.');
   } finally {
     clearKey();
     setBusy(false);
@@ -99,6 +101,20 @@ document.getElementById('library-form').addEventListener('submit', async event =
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+async function refreshFailed(message) {
+  try {
+    const { ownedGamesCache: cache } = await chrome.storage.local.get('ownedGamesCache');
+    updateCacheInfo(cache);
+    if (cache?.fetchedAt && cache.games?.length) {
+      const account = cache.steamId ? ` for SteamID64 ${cache.steamId}` : '';
+      message += ` Your saved library${account} is still active.`;
+    }
+  } catch {
+    // Keep the original error when storage is unavailable.
+  }
+  showStatus(message, 'err');
+}
+
 function setBusy(busy) {
   for (const control of [refreshBtn, steamIdInput, apiKeyInput, toggleKeyBtn, clearBtn]) {
     control.disabled = busy;

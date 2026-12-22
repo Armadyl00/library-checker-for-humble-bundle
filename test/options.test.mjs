@@ -104,11 +104,11 @@ test('profile links submit a number only and repeated submits wait for the fetch
   assert.equal(field.disabled, false);
 });
 
-test('custom, incomplete and unrelated URLs stay local', async t => {
+test('invalid, incomplete and unrelated URLs stay local', async t => {
   let calls = 0;
   const state = await options({ sendMessage() { calls++; } });
   t.after(state.close);
-  for (const value of ['steamcommunity.com/id/person', 'steamcommunity.com/profiles/123',
+  for (const value of ['steamcommunity.com/id/person/games', 'steamcommunity.com/id/abc%2Fxyz', 'steamcommunity.com/profiles/123',
     `https://other.example/profiles/${steamId}`, `steamcommunity.com/profiles/${steamId}9`]) {
     state.document.getElementById('steam-id').value = value;
     state.key.value = 'test';
@@ -133,4 +133,34 @@ test('clearing library removes only local account and library data', async t => 
   assert.equal(section.hidden, true);
   assert.equal(state.key.value, '');
   assert.equal(state.document.getElementById('steam-id').value, '');
+});
+
+test('vanity links drop tracking parameters and display the resolved SteamID64', async t => {
+  let message;
+  const state = await options({ sendMessage: async request => {
+    message = request;
+    return { owned: ['game'], steamId, fetchedAt: Date.now() };
+  } });
+  t.after(state.close);
+  const field = state.document.getElementById('steam-id');
+  field.value = 'https://steamcommunity.com/id/Example_Name/?query=ignored#home';
+  state.key.value = 'test';
+  state.button.click();
+  await flush();
+  assert.equal(message.vanity, 'Example_Name');
+  assert.equal(message.steamId, undefined);
+  assert.equal(field.value, steamId);
+  assert.equal(state.key.value, '');
+});
+
+test('a failed account switch identifies the active library and keeps the retry', async t => {
+  const previous = '76561198000000001';
+  const storage = { ownedGamesCache: { steamId: previous, fetchedAt: Date.now(), games: [{ name: 'Test' }] } };
+  const state = await options({ storage, sendMessage: async () => ({ error: 'fetch_failed', message: 'Denied.' }) });
+  t.after(state.close);
+  await state.fetch();
+  assert.match(state.status.textContent, /Denied.*76561198000000001 is still active/);
+  assert.equal(state.document.getElementById('steam-id').value, steamId);
+  assert.equal(state.key.value, '');
+  assert.deepEqual(state.writes, []);
 });

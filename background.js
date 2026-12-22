@@ -31,7 +31,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'getOwnedSet') request = getOwnedSet();
   else if (message?.type === 'storeTitles' && isBundleSender(sender)) {
     request = storeTitles(message.ids);
-  } else if (message?.type === 'refreshNow') request = refreshFromKey(message.apiKey, message.steamId);
+  } else if (message?.type === 'refreshNow') request = refreshFromKey(message.apiKey, message.steamId, message.vanity);
   else return;
 
   request.then(sendResponse, () => sendResponse({
@@ -49,31 +49,35 @@ async function getOwnedSet() {
   return buildResult(cache.games, cache.fetchedAt);
 }
 
-async function refreshFromKey(apiKey, steamId) {
-  if (typeof apiKey !== 'string' || !apiKey.trim() || typeof steamId !== 'string' || !/^\d{17}$/.test(steamId)) {
+async function refreshFromKey(apiKey, steamId, vanity) {
+  const useVanity = typeof vanity === 'string' && /^[a-z0-9_-]{2,64}$/i.test(vanity);
+  const useId = typeof steamId === 'string' && /^\d{17}$/.test(steamId);
+  if (typeof apiKey !== 'string' || !apiKey.trim() || useId === useVanity) {
     return { error: 'missing_params' };
   }
 
-  const params = new URLSearchParams({ key: apiKey, steamid: steamId, include_appinfo: '1', skip_unvetted_apps: 'false', format: 'json' });
-  const url = `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?${params}`;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const options = {
+    signal: controller.signal, cache: 'no-store', credentials: 'omit',
+    redirect: 'error', referrerPolicy: 'no-referrer'
+  };
 
   let data;
   try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      cache: 'no-store',
-      credentials: 'omit',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer'
-    });
-    if (!res.ok) {
-      const message = res.status === 429 ? 'Steam is rate limiting requests. Wait a few minutes before trying again.'
-        : [401, 403].includes(res.status) ? 'Steam denied access. Check your API key and try again.'
-        : `Steam returned HTTP ${res.status}. Try again later.`;
-      return { error: 'fetch_failed', message };
+    if (useVanity) {
+      const query = new URLSearchParams({ key: apiKey, vanityurl: vanity, url_type: '1' });
+      const lookup = await fetch(`https://api.steampowered.com/ISteamUser/ResolveVanityURL/v1/?${query}`, options);
+      if (!lookup.ok) return steamError(lookup.status);
+      const profile = (await lookup.json())?.response;
+      if (profile?.success !== 1 || typeof profile.steamid !== 'string' || !/^\d{17}$/.test(profile.steamid)) {
+        return { error: 'unknown_profile', message: 'Steam could not find this profile. Check the link or enter your SteamID64.' };
+      }
+      steamId = profile.steamid;
     }
+    const params = new URLSearchParams({ key: apiKey, steamid: steamId, include_appinfo: '1', skip_unvetted_apps: 'false', format: 'json' });
+    const res = await fetch(`https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?${params}`, options);
+    if (!res.ok) return steamError(res.status);
     data = await res.json();
   } catch (err) {
     // Do not echo network errors that could include the request URL and key.
@@ -103,7 +107,14 @@ async function refreshFromKey(apiKey, steamId) {
     [CACHE_KEY]: { steamId, fetchedAt, games }
   });
 
-  return result;
+  return useVanity ? { ...result, steamId } : result;
+}
+
+function steamError(status) {
+  const message = status === 429 ? 'Steam is rate limiting requests. Wait a few minutes before trying again.'
+    : [401, 403].includes(status) ? 'Steam denied access. Check your API key and try again.'
+    : `Steam returned HTTP ${status}. Try again later.`;
+  return { error: 'fetch_failed', message };
 }
 
 function buildResult(games, fetchedAt) {
@@ -116,24 +127,50 @@ function isValidGames(games) {
   return Array.isArray(games) && games.every(game => typeof game?.name === 'string' && game.name.trim());
 }
 
-// Cache public results by whole bundle, never by the user's owned subset.
-// Share concurrent requests and drop the cache when the worker exits.
-const storeBatches = new Map();
+// Share concurrent lookups. Only public store results survive worker restarts.
+const pendingBatches = new Map();
+const STORE_TTL = 72 * 60 * 60 * 1000;
+const STORE_PREFIX = 'storeTitles:';
 
 async function storeTitles(ids) {
   if (!Array.isArray(ids) || !ids.length || ids.length > 50 ||
       !ids.every(id => Number.isInteger(id) && id > 0 && id <= 2147483647)) return [];
 
   const batch = [...new Set(ids)].sort((a, b) => a - b);
-  const key = batch.join(',');
-  const cached = storeBatches.get(key);
-  if (cached && cached.expires > Date.now()) return cached.request;
+  const key = STORE_PREFIX + batch.join(',');
+  if (pendingBatches.has(key)) return pendingBatches.get(key);
+  const request = cachedStoreTitles(key, batch);
+  pendingBatches.set(key, request);
+  try {
+    return await request;
+  } finally {
+    pendingBatches.delete(key);
+  }
+}
 
-  if (storeBatches.size >= 32) storeBatches.delete(storeBatches.keys().next().value);
-  const request = fetchStoreTitles(batch);
-  storeBatches.set(key, { request, expires: Date.now() + 30 * 60 * 1000 });
-  const titles = await request;
-  if (!titles.length) storeBatches.delete(key);
+async function cachedStoreTitles(key, batch) {
+  const session = chrome.storage.session;
+  if (!session) return fetchStoreTitles(batch);
+  try {
+    const cached = (await session.get(key))[key];
+    if (cached?.expires > Date.now() && Array.isArray(cached.titles)) return cached.titles;
+  } catch {
+    return fetchStoreTitles(batch);
+  }
+
+  const titles = await fetchStoreTitles(batch);
+  if (!titles.length) return titles;
+  try {
+    const now = Date.now();
+    const entries = Object.entries(await session.get(null))
+      .filter(([name]) => name.startsWith(STORE_PREFIX) && name !== key)
+      .sort((a, b) => b[1].expires - a[1].expires);
+    const stale = entries.filter(([, entry], i) => i >= 31 || entry.expires <= now);
+    if (stale.length) await session.remove(stale.map(([name]) => name));
+    await session.set({ [key]: { titles, expires: now + STORE_TTL } });
+  } catch {
+    // A storage failure must not discard the verified results.
+  }
   return titles;
 }
 

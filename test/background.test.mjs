@@ -214,3 +214,58 @@ test('store verification rejects stale bundle senders, other origins and subfram
   }
   assert.equal(state.fetches.length, 0);
 });
+
+test('a custom profile resolves once and stores only the numeric ID', async () => {
+  const state = background({ fetchImpl: async url => ({
+    ok: true, json: async () => ({ response: url.includes('ResolveVanityURL')
+      ? { success: 1, steamid: steamId } : { games: [{ appid: 1, name: 'Game' }] } })
+  }) });
+  const result = await state.request({ type: 'refreshNow', vanity: 'Sample-Profile', apiKey: refresh.apiKey });
+  assert.equal(result.steamId, steamId);
+  assert.equal(state.fetches.length, 2);
+  const [profile, library] = state.fetches.map(r => new URL(r.url));
+  assert.equal(profile.pathname, '/ISteamUser/ResolveVanityURL/v1/');
+  assert.equal(profile.searchParams.get('vanityurl'), 'Sample-Profile');
+  assert.equal(library.searchParams.get('steamid'), steamId);
+  assert.equal(state.storage.ownedGamesCache.steamId, steamId);
+  assert.doesNotMatch(JSON.stringify(state.storage), /Sample-Profile|temporary-secret/);
+  assert.equal(state.fetches[0].options.credentials, 'omit');
+  assert.equal(state.fetches[0].options.referrerPolicy, 'no-referrer');
+  assert.equal(state.fetches[0].options.redirect, 'error');
+  assert.equal(state.timers.size, 0);
+});
+
+test('invalid vanity names and failed lookups never replace a saved library', async () => {
+  for (const response of [{ success: 42 }, { success: 1, steamid: 'invalid' }]) {
+    const state = background({ cache: oldCache, fetchImpl: async () => ({ ok: true, json: async () => ({ response }) }) });
+    const message = { type: 'refreshNow', apiKey: refresh.apiKey };
+    assert.equal((await state.request({ ...message, vanity: 'name?other' })).error, 'missing_params');
+    assert.equal((await state.request({ ...message, vanity: 'person' })).error, 'unknown_profile');
+    assert.equal(state.fetches.length, 1);
+    assert.deepEqual(state.storage.ownedGamesCache, oldCache);
+    assert.equal(state.timers.size, 0);
+  }
+});
+
+test('session results survive worker restarts, expire in three days and stay bounded', async () => {
+  const session = {};
+  const fetchImpl = async url => {
+    const { ids: [{ appid }] } = JSON.parse(new URL(url).searchParams.get('input_json'));
+    const game = { id: appid, appid, name: 'Game', type: 0, item_type: 0, visible: true, success: 1 };
+    return { ok: true, json: async () => ({ response: { store_items: [game] } }) };
+  };
+  const first = background({ session, fetchImpl });
+  await Promise.all([first.request(storeMessage), first.request(storeMessage)]);
+  assert.equal(first.fetches.length, 1);
+  assert.deepEqual(first.writes, []);
+  const next = background({ session, fetchImpl });
+  assert.deepEqual(await next.request(storeMessage), [[42, 'Game']]);
+  assert.equal(next.fetches.length, 0);
+  const record = Object.values(session)[0];
+  assert.ok(Math.abs(record.expires - Date.now() - 72 * 3600000) < 5000);
+  record.expires = Date.now() - 1;
+  await next.request(storeMessage);
+  assert.equal(next.fetches.length, 1);
+  for (let id = 1; id <= 36; id++) await next.request({ type: 'storeTitles', ids: [id] });
+  assert.equal(Object.keys(session).length, 32);
+});

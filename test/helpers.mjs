@@ -6,7 +6,7 @@ export const source = file => fs.readFileSync(new URL(`../${file}`, import.meta.
 export const flush = () => new Promise(resolve => setImmediate(resolve));
 export const steamId = '76561198000000000';
 
-export function background({ cache, firefox = false, fetchImpl, readError = false, writeError = false } = {}) {
+export function background({ cache, session = {}, firefox = false, fetchImpl, readError = false, writeError = false } = {}) {
   const state = { storage: cache ? { ownedGamesCache: structuredClone(cache) } : {}, writes: [], fetches: [], timers: new Map() };
   let listener, installed, nextTimer = 0;
   const chrome = {
@@ -17,7 +17,11 @@ export function background({ cache, firefox = false, fetchImpl, readError = fals
       openOptionsPage: async () => { state.optionsOpened = true; },
     },
     action: { onClicked: { addListener(fn) { state.clickAction = fn; } } },
-    storage: { local: {
+    storage: { session: {
+      async get(key) { return structuredClone(key ? { [key]: session[key] } : session); },
+      async set(value) { Object.assign(session, structuredClone(value)); },
+      async remove(keys) { for (const key of keys) delete session[key]; },
+    }, local: {
       async get() { if (readError) throw new Error('read failed'); return structuredClone(state.storage); },
       async set(value) {
         if (writeError) throw new Error('write failed');
